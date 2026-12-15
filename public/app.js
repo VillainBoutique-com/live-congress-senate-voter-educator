@@ -1,5 +1,6 @@
 const state = {
   bills: [],
+  spotlightBills: [],
   courses: [],
   states: [],
   senateRoster: [],
@@ -16,6 +17,8 @@ const state = {
 const STORAGE_KEY = 'lcv_voter_state_v2';
 
 // DOM refs
+const spotlightGrid = document.getElementById('spotlightGrid');
+const spotlightSourceBadge = document.getElementById('spotlightSourceBadge');
 const billsContainer = document.getElementById('billsContainer');
 const coursesGrid = document.getElementById('coursesGrid');
 const topicPills = document.getElementById('topicPills');
@@ -326,7 +329,113 @@ function updateLiveTickers() {
 
     const repEtaEl = document.querySelector(`[data-rep-eta="${bill.id}"]`);
     if (repEtaEl) repEtaEl.innerHTML = renderYourRepTimingHtml(bill, snap);
+
+    const spotTimerEl = document.querySelector(`[data-spotlight-timer="${bill.id}"]`);
+    if (spotTimerEl) {
+      if (snap.phase === 'voting_now') {
+        spotTimerEl.textContent = `LIVE • ${formatDurationMs(snap.remainingToCloseMs)} left`;
+      } else if (snap.phase === 'scheduled') {
+        spotTimerEl.textContent = `Vote in ${formatDurationMs(snap.remainingToStartMs)}`;
+      } else {
+        spotTimerEl.textContent = 'Vote Concluded';
+      }
+    }
   }
+}
+
+function renderSpotlight() {
+  if (!state.spotlightBills.length) {
+    spotlightGrid.innerHTML = '<div class="empty-state">No media spotlight data available yet.</div>';
+    return;
+  }
+
+  spotlightGrid.innerHTML = state.spotlightBills
+    .map((item, idx) => {
+      const fullBill = state.bills.find((b) => b.id === item.billId) || item;
+      const snap = getRollCallSnapshot(fullBill);
+      const isLiveNow = snap.phase === 'voting_now';
+      const isHouse = item.chamber === 'House';
+      const timerText = isLiveNow
+        ? `LIVE • ${formatDurationMs(snap.remainingToCloseMs)} left`
+        : snap.phase === 'scheduled'
+          ? `Vote in ${formatDurationMs(snap.remainingToStartMs)}`
+          : 'Vote Concluded';
+
+      const outletsHtml = (item.outlets || [])
+        .map(
+          (o) => `
+          <a class="media-outlet-link" href="${escapeHtml(o.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(o.headline)}">
+            <span class="outlet-badge">${escapeHtml(o.name)} (${escapeHtml(o.type)})</span>
+            <span class="outlet-headline">${escapeHtml(o.headline)}</span>
+          </a>
+        `
+        )
+        .join('');
+
+      return `
+        <article class="spotlight-card rank-${idx + 1}">
+          <div>
+            <div class="spotlight-top-row">
+              <span class="rank-pill">#${idx + 1} Most Covered</span>
+              <span class="spotlight-countdown ${isLiveNow ? 'is-live' : ''}" data-spotlight-timer="${escapeHtml(item.billId)}">
+                ${escapeHtml(timerText)}
+              </span>
+            </div>
+
+            <div class="bill-badges" style="margin-top:8px;margin-bottom:4px;">
+              <span class="badge ${isHouse ? 'badge-house' : 'badge-senate'}">${isHouse ? 'U.S. House' : 'U.S. Senate'}</span>
+              <span class="badge badge-billnum">${escapeHtml(item.billNumber)}</span>
+            </div>
+
+            <h3 class="spotlight-title">${escapeHtml(item.title)}</h3>
+            <p class="spotlight-why">${escapeHtml(item.whyInTheNews)}</p>
+          </div>
+
+          <div style="display:grid;gap:8px;">
+            <div class="media-metrics">
+              <span class="media-metric-pill">📺 ${item.broadcastMentions} Broadcast Segments</span>
+              <span class="media-metric-pill">📰 ${item.articleCount} Mainstream Articles</span>
+            </div>
+
+            <div class="media-outlets">${outletsHtml}</div>
+
+            <div class="spotlight-actions">
+              <button type="button" class="btn btn-outline" data-jump-bill="${escapeHtml(item.billId)}">
+                Read Brief &amp; Text
+              </button>
+              <button type="button" class="btn btn-primary" data-contact-bill="${escapeHtml(item.billId)}">
+                Contact Rep
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+
+  spotlightGrid.querySelectorAll('[data-jump-bill]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-jump-bill');
+      state.chamber = 'All';
+      state.topic = 'All';
+      state.query = '';
+      searchInput.value = '';
+      document.querySelectorAll('[data-chamber]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-chamber') === 'All');
+      });
+      renderTopicPills();
+      renderBills();
+      const target = document.getElementById(`bill-card-${id}`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  spotlightGrid.querySelectorAll('[data-contact-bill]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bill = state.bills.find((b) => b.id === btn.getAttribute('data-contact-bill'));
+      openContactModal(bill || null);
+    });
+  });
 }
 
 function loadSavedState() {
@@ -453,7 +562,7 @@ function renderBills() {
           : 'VOTE CONCLUDED';
 
       return `
-        <article class="bill-card">
+        <article class="bill-card" id="bill-card-${escapeHtml(bill.id)}">
           <div class="bill-top">
             <div>
               <div class="bill-badges">
@@ -919,20 +1028,28 @@ document.addEventListener('keydown', (e) => {
 // Boot
 async function init() {
   try {
-    const [billsRes, coursesRes, statesRes] = await Promise.all([
+    const [billsRes, coursesRes, statesRes, spotlightRes] = await Promise.all([
       fetch('/api/bills'),
       fetch('/api/courses'),
-      fetch('/api/states')
+      fetch('/api/states'),
+      fetch('/api/spotlight')
     ]);
     const billsData = await billsRes.json();
     const coursesData = await coursesRes.json();
     const statesData = await statesRes.json();
+    const spotlightData = await spotlightRes.json();
 
     state.bills = billsData.bills || [];
+    state.spotlightBills = spotlightData.topBills || [];
     state.courses = coursesData.courses || [];
     state.states = statesData.states || [];
     state.senateRoster = statesData.senateRoster || [];
     state.selectedStateCode = loadSavedState();
+
+    spotlightSourceBadge.textContent =
+      spotlightData.source === 'live-rss+curated'
+        ? 'Live Mainstream News & Broadcasts'
+        : 'Mainstream News & Broadcasts';
 
     populateStateDropdowns();
     refreshStateSelectors();
@@ -949,6 +1066,7 @@ async function init() {
     }</span>`;
     lastUpdatedMeta.textContent = `Last updated: ${new Date(billsData.updatedAt).toLocaleTimeString()}`;
 
+    renderSpotlight();
     renderTopicPills();
     renderBills();
     renderCoursesDirectory();

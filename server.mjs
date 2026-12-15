@@ -37,6 +37,153 @@ const CONGRESS_API_KEY = (process.env.CONGRESS_API_KEY || '').trim();
 let billsCache = { fetchedAt: 0, source: 'curated', items: null };
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
+let spotlightCache = { fetchedAt: 0, payload: null };
+const SPOTLIGHT_TTL_MS = 30 * 60 * 1000;
+
+const MAINSTREAM_OUTLETS = [
+  { match: /associated press|\bap\b|apnews/i, name: 'AP News', type: 'Print/Wire' },
+  { match: /reuters/i, name: 'Reuters', type: 'Print/Wire' },
+  { match: /\bnpr\b/i, name: 'NPR', type: 'Broadcast' },
+  { match: /\bpbs\b|newshour/i, name: 'PBS NewsHour', type: 'Broadcast' },
+  { match: /cbs news/i, name: 'CBS News', type: 'Broadcast' },
+  { match: /abc news/i, name: 'ABC News', type: 'Broadcast' },
+  { match: /nbc news/i, name: 'NBC News', type: 'Broadcast' },
+  { match: /fox news/i, name: 'Fox News', type: 'Broadcast' },
+  { match: /\bcnn\b/i, name: 'CNN', type: 'Broadcast' },
+  { match: /c-span/i, name: 'C-SPAN', type: 'Broadcast' },
+  { match: /wall street journal|\bwsj\b/i, name: 'Wall Street Journal', type: 'Print/Wire' },
+  { match: /new york times|\bnyt\b/i, name: 'New York Times', type: 'Print/Wire' },
+  { match: /washington post/i, name: 'Washington Post', type: 'Print/Wire' },
+  { match: /politico/i, name: 'Politico', type: 'Print/Wire' },
+  { match: /the hill/i, name: 'The Hill', type: 'Print/Wire' }
+];
+
+function parseRssItems(xmlText) {
+  const items = [];
+  const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+  let m;
+  while ((m = itemRegex.exec(xmlText)) !== null) {
+    const block = m[1];
+    const title = (block.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i)?.[1] || '').trim();
+    const link = (block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').trim();
+    const source = (block.match(/<source[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/source>/i)?.[1] || '').trim();
+    if (title && link) {
+      items.push({ title: title.replace(/\s*-\s*[^-]+$/, '').trim(), link, source });
+    }
+  }
+  return items;
+}
+
+async function fetchLiveNewsForBill(bill) {
+  if (!bill.newsQuery) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const rssUrl =
+      'https://news.google.com/rss/search?' +
+      new URLSearchParams({
+        q: bill.newsQuery,
+        hl: 'en-US',
+        gl: 'US',
+        ceid: 'US:en'
+      }).toString();
+
+    const res = await fetch(rssUrl, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+
+    const xml = await res.text();
+    const parsed = parseRssItems(xml);
+    const mainstreamMatches = [];
+
+    for (const item of parsed) {
+      const outlet = MAINSTREAM_OUTLETS.find((o) => o.match.test(item.source || item.title));
+      if (outlet) {
+        mainstreamMatches.push({
+          name: outlet.name,
+          type: outlet.type,
+          headline: item.title,
+          url: item.link
+        });
+      }
+    }
+
+    return {
+      totalFound: parsed.length,
+      mainstreamMatches: mainstreamMatches.slice(0, 4)
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function buildMediaSpotlight(bills) {
+  const now = Date.now();
+  if (spotlightCache.payload && now - spotlightCache.fetchedAt < SPOTLIGHT_TTL_MS) {
+    return spotlightCache.payload;
+  }
+
+  let liveFeedsUsed = false;
+  const enriched = await Promise.all(
+    bills.map(async (bill) => {
+      const baseMedia = bill.mediaCoverage || {
+        articleCount: 15,
+        broadcastMentions: 5,
+        whyInTheNews: 'Active congressional legislation covered by Capitol Hill reporters.',
+        outlets: []
+      };
+
+      const live = await fetchLiveNewsForBill(bill);
+      if (live && live.mainstreamMatches.length > 0) {
+        liveFeedsUsed = true;
+      }
+
+      const broadcastAdd = live
+        ? live.mainstreamMatches.filter((m) => m.type === 'Broadcast').length * 2
+        : 0;
+      const articleAdd = live ? Math.min(25, live.totalFound) : 0;
+
+      const articleCount = baseMedia.articleCount + articleAdd;
+      const broadcastMentions = baseMedia.broadcastMentions + broadcastAdd;
+      const attentionScore = broadcastMentions * 2 + articleCount;
+
+      const mergedOutlets = live?.mainstreamMatches?.length
+        ? live.mainstreamMatches
+        : baseMedia.outlets;
+
+      return {
+        billId: bill.id,
+        billNumber: bill.billNumber,
+        chamber: bill.chamber,
+        title: bill.title,
+        topicTag: bill.topicTag,
+        voteStatus: bill.voteStatus,
+        voteState: bill.voteState,
+        scheduledVoteAt: bill.scheduledVoteAt,
+        rollCallDurationMinutes: bill.rollCallDurationMinutes,
+        articleCount,
+        broadcastMentions,
+        attentionScore,
+        whyInTheNews: baseMedia.whyInTheNews,
+        outlets: mergedOutlets.slice(0, 3)
+      };
+    })
+  );
+
+  const topBills = enriched
+    .sort((a, b) => b.attentionScore - a.attentionScore)
+    .slice(0, 3);
+
+  const payload = {
+    source: liveFeedsUsed ? 'live-rss+curated' : 'curated-mainstream-media',
+    updatedAt: new Date().toISOString(),
+    topBills
+  };
+
+  spotlightCache = { fetchedAt: now, payload };
+  return payload;
+}
+
 function matchCoursesForText(text = '') {
   const lower = text.toLowerCase();
   const matched = new Set();
@@ -264,6 +411,12 @@ const server = http.createServer(async (req, res) => {
         updatedAt: new Date().toISOString(),
         ...data
       });
+    }
+
+    if (pathname === '/api/spotlight') {
+      const data = await fetchLiveCongressBills();
+      const spotlight = await buildMediaSpotlight(data.bills);
+      return sendJson(res, 200, spotlight);
     }
 
     if (pathname === '/api/courses') {

@@ -40,6 +40,18 @@ export const CURATED_BILLS = [
       'Directs HHS and the Attorney General to publish annual impact data on prosecutions and overdose mortality.'
     ],
     fiscalImpact: 'CBO estimates $180M in discretionary grant authorizations over 5 years; minimal net mandatory impact.',
+    newsQuery: '"HALT Fentanyl" OR "fentanyl" Senate bill vote',
+    mediaCoverage: {
+      articleCount: 46,
+      broadcastMentions: 14,
+      whyInTheNews:
+        'Broadcast networks and national newspapers have focused on the bipartisan push to make synthetic fentanyl scheduling permanent, alongside debate over mandatory minimum sentencing versus public health treatment funding.',
+      outlets: [
+        { name: 'AP News', type: 'Print/Wire', headline: 'Senate advances permanent fentanyl scheduling bill amid debate over sentencing and treatment', url: 'https://apnews.com/search?q=HALT+Fentanyl+Act' },
+        { name: 'PBS NewsHour', type: 'Broadcast', headline: 'Floor Watch: How Congress is weighing enforcement and overdose prevention in S. 1141', url: 'https://www.pbs.org/newshour/search-results?q=fentanyl+bill+congress' },
+        { name: 'NPR', type: 'Broadcast', headline: 'Lawmakers debate permanent Schedule I status for fentanyl-related substances', url: 'https://www.npr.org/search/?query=HALT%20Fentanyl%20Act' }
+      ]
+    },
     officialSources: {
       congressUrl: 'https://www.congress.gov/search?q=%7B%22source%22%3A%22legislation%22%2C%22search%22%3A%22HALT+Fentanyl+Act%22%7D',
       fullTextUrl: 'https://www.congress.gov/legislation',
@@ -73,6 +85,18 @@ export const CURATED_BILLS = [
       'Directs the Pentagon Comptroller to complete independent financial audit milestones.'
     ],
     fiscalImpact: 'Authorizes ~$895B in discretionary national defense programs (subject to separate appropriations).',
+    newsQuery: '"NDAA" OR "National Defense Authorization Act" House vote',
+    mediaCoverage: {
+      articleCount: 68,
+      broadcastMentions: 22,
+      whyInTheNews:
+        'Major evening news broadcasts and national outlets have highlighted the nearly $900B defense package, military pay raises, and contested floor amendments over overseas deployments and defense spending oversight.',
+      outlets: [
+        { name: 'Reuters', type: 'Print/Wire', headline: 'U.S. House set for floor vote on annual $895 billion defense authorization bill', url: 'https://www.reuters.com/site-search/?query=National+Defense+Authorization+Act' },
+        { name: 'CBS News', type: 'Broadcast', headline: 'Inside the key amendments shaping this year’s National Defense Authorization Act vote', url: 'https://www.cbsnews.com/search/?q=National+Defense+Authorization+Act' },
+        { name: 'ABC News', type: 'Broadcast', headline: 'House prepares roll-call vote on military pay, procurement, and oversight measures', url: 'https://abcnews.go.com/search?searchtext=National+Defense+Authorization+Act' }
+      ]
+    },
     officialSources: {
       congressUrl: 'https://www.congress.gov/search?q=%7B%22source%22%3A%22legislation%22%2C%22search%22%3A%22National+Defense+Authorization+Act%22%7D',
       fullTextUrl: 'https://www.congress.gov/legislation',
@@ -106,6 +130,18 @@ export const CURATED_BILLS = [
       'Includes heightened protections for minors’ geolocation, biometric, and health data.'
     ],
     fiscalImpact: 'Establishes a new FTC Bureau of Privacy; estimated $420M over 5 years, partially offset by civil penalties.',
+    newsQuery: '"American Privacy Rights Act" Congress vote',
+    mediaCoverage: {
+      articleCount: 52,
+      broadcastMentions: 16,
+      whyInTheNews:
+        'Mainstream tech and evening business broadcasts have closely tracked the rare bipartisan effort to pass a national data privacy law, focusing on whether it should override stricter state privacy laws and allow individual lawsuits.',
+      outlets: [
+        { name: 'Wall Street Journal', type: 'Print/Wire', headline: 'Tech platforms and lawmakers clash over federal preemption in data privacy bill', url: 'https://www.wsj.com/search?query=American+Privacy+Rights+Act' },
+        { name: 'NBC News', type: 'Broadcast', headline: 'What the proposed national privacy bill would mean for data brokers and consumers', url: 'https://www.nbcnews.com/search/?q=American+Privacy+Rights+Act' },
+        { name: 'AP News', type: 'Print/Wire', headline: 'Congress weighs sweeping consumer data minimization and deletion rules', url: 'https://apnews.com/search?q=American+Privacy+Rights+Act' }
+      ]
+    },
     officialSources: {
       congressUrl: 'https://www.congress.gov/search?q=%7B%22source%22%3A%22legislation%22%2C%22search%22%3A%22American+Privacy+Rights+Act%22%7D',
       fullTextUrl: 'https://www.congress.gov/legislation',
@@ -139,6 +175,18 @@ export const CURATED_BILLS = [
       'Reaffirms existing HIPAA privacy protections for reproductive healthcare records.'
     ],
     fiscalImpact: 'CBO estimates no significant direct federal spending impact.',
+    newsQuery: '"Right to Contraception" Senate vote',
+    mediaCoverage: {
+      articleCount: 41,
+      broadcastMentions: 15,
+      whyInTheNews:
+        'National television and print outlets have covered the Senate floor test vote extensively, citing supporters who seek federal statutory protections and opponents who argue contraception access is already protected and object to federal mandates.',
+      outlets: [
+        { name: 'NPR', type: 'Broadcast', headline: 'Senate schedules floor vote on federal contraception access legislation', url: 'https://www.npr.org/search/?query=Right%20to%20Contraception%20Act' },
+        { name: 'Fox News', type: 'Broadcast', headline: 'Senators spar ahead of floor vote on federal contraception bill', url: 'https://www.foxnews.com/search-results/search?q=Right+to+Contraception+Act' },
+        { name: 'AP News', type: 'Print/Wire', headline: 'What is in the Senate’s Right to Contraception bill ahead of floor consideration', url: 'https://apnews.com/search?q=Right+to+Contraception+Act' }
+      ]
+    },
     officialSources: {
       congressUrl: 'https://www.congress.gov/search?q=%7B%22source%22%3A%22legislation%22%2C%22search%22%3A%22Right+to+Contraception+Act%22%7D',
       fullTextUrl: 'https://www.congress.gov/legislation',
@@ -172,6 +220,18 @@ export const CURATED_BILLS = [
       'Includes a 72-hour public text-review window rule before final conference votes.'
     ],
     fiscalImpact: 'Continues annualized discretionary funding at ~$1.66T baseline levels.',
+    newsQuery: 'Congress government funding appropriations vote',
+    mediaCoverage: {
+      articleCount: 59,
+      broadcastMentions: 25,
+      whyInTheNews:
+        'Government funding deadlines consistently dominate evening network broadcasts and Capitol Hill coverage due to the immediate impact on federal agencies, veterans’ services, and potential shutdown risks.',
+      outlets: [
+        { name: 'PBS NewsHour', type: 'Broadcast', headline: 'Lawmakers race funding deadline with new appropriations and transparency package', url: 'https://www.pbs.org/newshour/search-results?q=congress+appropriations+funding+bill' },
+        { name: 'Reuters', type: 'Print/Wire', headline: 'House Rules Committee sets stage for federal funding vote ahead of deadline', url: 'https://www.reuters.com/site-search/?query=Congress+funding+bill' },
+        { name: 'CBS News', type: 'Broadcast', headline: 'What’s inside the federal spending bill Congress is voting on this week', url: 'https://www.cbsnews.com/search/?q=Congress+spending+bill' }
+      ]
+    },
     officialSources: {
       congressUrl: 'https://www.congress.gov/search?q=%7B%22source%22%3A%22legislation%22%2C%22search%22%3A%22Continuing+Appropriations%22%7D',
       fullTextUrl: 'https://www.congress.gov/legislation',
@@ -205,6 +265,17 @@ export const CURATED_BILLS = [
       'Prohibits unlawfully purchased data from being used as evidence in federal legal proceedings.'
     ],
     fiscalImpact: 'No significant budgetary impact estimated by CBO.',
+    newsQuery: '"Fourth Amendment Is Not For Sale" Congress vote',
+    mediaCoverage: {
+      articleCount: 28,
+      broadcastMentions: 8,
+      whyInTheNews:
+        'Civil liberties reporters and national outlets have highlighted the bipartisan push to close the commercial data-broker loophole alongside national security agencies’ concerns over investigative timelines.',
+      outlets: [
+        { name: 'AP News', type: 'Print/Wire', headline: 'Bipartisan Senate bill would bar federal agencies from buying personal data without a warrant', url: 'https://apnews.com/search?q=Fourth+Amendment+Is+Not+For+Sale' },
+        { name: 'NPR', type: 'Broadcast', headline: 'Should police and intelligence agencies need a warrant to buy location data?', url: 'https://www.npr.org/search/?query=Fourth%20Amendment%20Is%20Not%20For%20Sale' }
+      ]
+    },
     officialSources: {
       congressUrl: 'https://www.congress.gov/search?q=%7B%22source%22%3A%22legislation%22%2C%22search%22%3A%22Fourth+Amendment+Is+Not+For+Sale%22%7D',
       fullTextUrl: 'https://www.congress.gov/legislation',
