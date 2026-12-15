@@ -67,9 +67,16 @@
             Ranked by mainstream TV/radio broadcast segments and national news coverage (AP, Reuters, PBS NewsHour, NPR, CBS, ABC, NBC, WSJ, Fox News).
           </p>
         </div>
-        <span class="badge badge-topic" id="spotlightSourceBadge">Mainstream News &amp; Broadcasts</span>
+        <div class="spotlight-controls">
+          <span class="badge badge-topic" id="spotlightSourceBadge">Mainstream News &amp; Broadcasts</span>
+          <div class="carousel-nav" aria-label="Carousel navigation">
+            <button type="button" class="carousel-btn" id="carouselPrevBtn" aria-label="Scroll left">‹</button>
+            <button type="button" class="carousel-btn" id="carouselNextBtn" aria-label="Scroll right">›</button>
+          </div>
+        </div>
       </div>
-      <div id="spotlightGrid" class="spotlight-grid">
+      <div class="carousel-hint">Drag horizontally or use arrows to browse top covered bills</div>
+      <div id="spotlightGrid" class="spotlight-carousel" tabindex="0" aria-label="Most talked-about upcoming bills carousel">
         <div class="loading-state">Loading most talked-about bills…</div>
       </div>
     </section>

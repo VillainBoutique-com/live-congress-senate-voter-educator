@@ -172,7 +172,7 @@ async function buildMediaSpotlight(bills) {
 
   const topBills = enriched
     .sort((a, b) => b.attentionScore - a.attentionScore)
-    .slice(0, 3);
+    .slice(0, 6);
 
   const payload = {
     source: liveFeedsUsed ? 'live-rss+curated' : 'curated-mainstream-media',

@@ -285,13 +285,79 @@ body {
   color: var(--navy);
 }
 
-.spotlight-grid {
+.spotlight-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.carousel-nav {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.carousel-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--navy);
+  font-size: 1.25rem;
+  line-height: 1;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+
+.carousel-btn:hover {
+  background: var(--navy);
+  color: #fff;
+  border-color: var(--navy);
+}
+
+.carousel-hint {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+
+.spotlight-carousel {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 4px 2px 14px;
+  cursor: grab;
+  user-select: none;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.spotlight-carousel::-webkit-scrollbar {
+  height: 7px;
+}
+
+.spotlight-carousel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.spotlight-carousel::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.spotlight-carousel.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
 }
 
 .spotlight-card {
+  flex: 0 0 350px;
+  max-width: 88vw;
   background: var(--surface);
   border: 1px solid var(--border);
   border-top: 4px solid var(--accent);

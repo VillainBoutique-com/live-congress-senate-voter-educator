@@ -19,6 +19,8 @@ const STORAGE_KEY = 'lcv_voter_state_v2';
 // DOM refs
 const spotlightGrid = document.getElementById('spotlightGrid');
 const spotlightSourceBadge = document.getElementById('spotlightSourceBadge');
+const carouselPrevBtn = document.getElementById('carouselPrevBtn');
+const carouselNextBtn = document.getElementById('carouselNextBtn');
 const billsContainer = document.getElementById('billsContainer');
 const coursesGrid = document.getElementById('coursesGrid');
 const topicPills = document.getElementById('topicPills');
@@ -1024,6 +1026,65 @@ document.addEventListener('keydown', (e) => {
     closeVideoModal();
   }
 });
+
+function setupSpotlightCarouselDrag() {
+  let isDown = false;
+  let startX = 0;
+  let startScrollLeft = 0;
+  let didDrag = false;
+
+  spotlightGrid.addEventListener('mousedown', (e) => {
+    // Allow clicking buttons/links normally, still track drag if moved
+    isDown = true;
+    didDrag = false;
+    startX = e.pageX - spotlightGrid.offsetLeft;
+    startScrollLeft = spotlightGrid.scrollLeft;
+    spotlightGrid.classList.add('is-dragging');
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isDown) return;
+    isDown = false;
+    spotlightGrid.classList.remove('is-dragging');
+  });
+
+  spotlightGrid.addEventListener('mousemove', (e) => {
+    if (!isDown) return;
+    const x = e.pageX - spotlightGrid.offsetLeft;
+    const walk = x - startX;
+    if (Math.abs(walk) > 6) {
+      didDrag = true;
+      e.preventDefault();
+      spotlightGrid.scrollLeft = startScrollLeft - walk * 1.25;
+    }
+  });
+
+  // Prevent accidental link/button click right after dragging
+  spotlightGrid.addEventListener(
+    'click',
+    (e) => {
+      if (didDrag) {
+        e.preventDefault();
+        e.stopPropagation();
+        didDrag = false;
+      }
+    },
+    true
+  );
+
+  // Prevent native image/link ghost-drag inside carousel
+  spotlightGrid.addEventListener('dragstart', (e) => e.preventDefault());
+
+  const scrollAmount = () => Math.max(320, spotlightGrid.clientWidth * 0.72);
+  carouselPrevBtn?.addEventListener('click', () => {
+    spotlightGrid.scrollBy({ left: -scrollAmount(), behavior: 'smooth' });
+  });
+  carouselNextBtn?.addEventListener('click', () => {
+    spotlightGrid.scrollBy({ left: scrollAmount(), behavior: 'smooth' });
+  });
+}
+
+setupSpotlightCarouselDrag();
 
 // Boot
 async function init() {
