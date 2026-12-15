@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Congress &amp; Senate Voter Educator</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">US</div>
+        <div>
+          <h1>Live Congress &amp; Senate Voter Educator</h1>
+          <p class="brand-sub">Non-partisan vote countdowns, neutral bill briefs, primary sources &amp; constituent contact</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="sync-pill" id="syncStatus">
+          <span class="pulse-dot"></span>
+          <span>Syncing schedule…</span>
+        </div>
+        <button type="button" class="location-pill" id="openLocationBtn">
+          <span id="savedLocationLabel">Set Your Address / ZIP</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-strip">
+      <div class="hero-copy">
+        <h2>Know what Congress is voting on <em>before</em> the roll is called.</h2>
+        <p>
+          Every bill below includes a live floor countdown, a plain-English neutral summary, direct links to the official
+          legislative text, related short courses for real-world context, and a quick way to message your own representative.
+        </p>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-label">Upcoming Votes</span>
+          <strong class="stat-value" id="statTotal">—</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">U.S. House</span>
+          <strong class="stat-value" id="statHouse">—</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">U.S. Senate</span>
+          <strong class="stat-value" id="statSenate">—</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="controls-bar" aria-label="Filter legislation">
+      <div class="chamber-tabs" role="tablist" aria-label="Filter by chamber">
+        <button type="button" class="tab-btn active" data-chamber="All">All Chambers</button>
+        <button type="button" class="tab-btn" data-chamber="House">U.S. House</button>
+        <button type="button" class="tab-btn" data-chamber="Senate">U.S. Senate</button>
+      </div>
+
+      <div class="search-wrap">
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="Search bill number, title, topic, or provision…"
+          aria-label="Search bills"
+        />
+      </div>
+    </section>
+
+    <section class="topic-pills" id="topicPills" aria-label="Filter by subject"></section>
+
+    <section id="billsContainer" class="bills-list" aria-live="polite">
+      <div class="loading-state">Loading upcoming House &amp; Senate votes…</div>
+    </section>
+
+    <section class="courses-directory">
+      <div class="section-heading">
+        <h3>Voter Education Short Courses &amp; Primary Sources</h3>
+        <p>No party line. Concise 5–10 minute primers grounded in statutes, CBO reports, and official public records.</p>
+      </div>
+      <div id="coursesGrid" class="courses-grid"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>Non-Partisan Civic Education:</strong> Bill metadata and primary documents reference official U.S. government
+        sources (Congress.gov, GovInfo.gov, CBO.gov, and the U.S. Census Geocoder). This platform does not endorse or oppose
+        legislation or candidates.
+      </p>
+      <p class="footer-meta" id="lastUpdatedMeta">Last updated: —</p>
+    </div>
+  </footer>
+
+  <!-- Representative Contact Modal -->
+  <div class="modal-backdrop hidden" id="contactModal" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow" id="contactBillBadge">BILL</span>
+          <h3 id="contactModalTitle">Would you like to share your opinion on this subject?</h3>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="contactModal" aria-label="Close">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Step 1: Address Lookup -->
+        <div class="modal-section">
+          <div class="step-heading">
+            <span class="step-num">1</span>
+            <div>
+              <h4>Where do you live?</h4>
+              <p class="muted">Saved locally in your browser so you only enter it once. Street address ensures accuracy when a ZIP spans two districts.</p>
+            </div>
+          </div>
+
+          <form id="locationForm" class="location-form">
+            <div class="field">
+              <label for="streetInput">Street Address (recommended)</label>
+              <input type="text" id="streetInput" placeholder="e.g., 1600 Pennsylvania Ave NW" autocomplete="street-address" />
+            </div>
+            <div class="field field-zip">
+              <label for="zipInput">ZIP Code *</label>
+              <input type="text" id="zipInput" placeholder="e.g., 20500" maxlength="10" required autocomplete="postal-code" />
+            </div>
+            <button type="submit" class="btn btn-primary" id="findRepsBtn">Find My Representatives</button>
+          </form>
+          <p class="form-feedback hidden" id="locationFeedback"></p>
+        </div>
+
+        <!-- Step 2: Pick Representative -->
+        <div class="modal-section hidden" id="repsSection">
+          <div class="step-heading">
+            <span class="step-num">2</span>
+            <div>
+              <h4>Choose which representative you want to contact</h4>
+              <p class="muted" id="repsChamberHint">Select your U.S. House Representative or either of your U.S. Senators.</p>
+            </div>
+          </div>
+          <div id="repsGrid" class="reps-grid"></div>
+        </div>
+
+        <!-- Step 3: Compose Message -->
+        <div class="modal-section hidden" id="composeSection">
+          <div class="step-heading">
+            <span class="step-num">3</span>
+            <div>
+              <h4>Write your message in your own words</h4>
+              <p class="muted">The bill number and title are pre-filled in the subject line. Your message stays completely yours.</p>
+            </div>
+          </div>
+
+          <div class="compose-box">
+            <div class="compose-meta">
+              <span><strong>To:</strong> <span id="selectedRepDisplay">—</span></span>
+              <span id="selectedRepPhoneDisplay"></span>
+            </div>
+
+            <div class="field">
+              <label for="messageSubject">Subject Line (Auto-filled with this bill)</label>
+              <input type="text" id="messageSubject" />
+            </div>
+
+            <div class="field">
+              <label for="messageBody">Your Opinion / Message</label>
+              <textarea
+                id="messageBody"
+                rows="6"
+                placeholder="Share your perspective as a constituent on this bill—what matters to you, your family, or your community..."
+              ></textarea>
+            </div>
+
+            <div class="compose-actions">
+              <button type="button" class="btn btn-primary" id="copyAndOpenBtn">
+                Copy Subject &amp; Message &amp; Open Official Contact Form
+              </button>
+              <button type="button" class="btn btn-secondary" id="copyOnlyBtn">
+                Copy Text Only
+              </button>
+              <a href="#" class="btn btn-outline" id="callRepBtn">Call Office</a>
+            </div>
+
+            <p class="delivery-note">
+              <strong>Why an official contact form?</strong> Members of Congress require constituent verification through
+              their official congressional forms to prevent spam. Clicking above copies your formatted subject &amp; message
+              so you can paste it straight in. (Ready for direct in-app delivery via the Communicating With Congress API in Phase 2.)
+            </p>
+            <p class="copy-toast hidden" id="copyToast"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Short Course Reader Modal -->
+  <div class="modal-backdrop hidden" id="courseModal" role="dialog" aria-modal="true" aria-labelledby="courseModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow" id="courseModalTopic">SHORT COURSE</span>
+          <h3 id="courseModalTitle">Course Title</h3>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="courseModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="courseModalBody"></div>
+    </div>
+  </div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

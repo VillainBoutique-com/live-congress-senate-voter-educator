@@ -1,0 +1,12 @@
+# Environment variables (keep API keys private)
+.env
+.env.local
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/

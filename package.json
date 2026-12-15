@@ -1,0 +1,18 @@
+{
+  "name": "live-congress-voter-educator",
+  "version": "0.1.0",
+  "description": "Non-partisan live U.S. House and Senate voting countdown, neutral bill summaries, official source documents, linked short courses, and representative contact tool.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs"
+  },
+  "keywords": [
+    "congress",
+    "senate",
+    "voter-education",
+    "civic-tech",
+    "non-partisan"
+  ],
+  "license": "MIT"
+}
