@@ -60,6 +60,60 @@ const courseModalTopic = document.getElementById('courseModalTopic');
 const courseModalTitle = document.getElementById('courseModalTitle');
 const courseModalBody = document.getElementById('courseModalBody');
 
+// Live Chamber Video Modal refs
+const openVideoBtn = document.getElementById('openVideoBtn');
+const videoModal = document.getElementById('videoModal');
+const videoModalTitle = document.getElementById('videoModalTitle');
+const chamberVideoFrame = document.getElementById('chamberVideoFrame');
+const videoDirectLinks = document.getElementById('videoDirectLinks');
+
+const CHAMBER_STREAMS = {
+  House: {
+    title: 'U.S. House Chamber — Live Floor Video',
+    embedUrl: 'https://live.house.gov/',
+    links: [
+      { label: 'Official House Live (live.house.gov) ↗', url: 'https://live.house.gov/' },
+      { label: 'C-SPAN 1 (House Floor) ↗', url: 'https://www.c-span.org/networks/?channel=c-span' }
+    ]
+  },
+  Senate: {
+    title: 'U.S. Senate Chamber — Live Floor Video',
+    embedUrl: 'https://www.senate.gov/isvp/?comm=floor',
+    links: [
+      { label: 'Official Senate Floor Webcast ↗', url: 'https://www.senate.gov/legislative/floor_activity_pail.htm' },
+      { label: 'C-SPAN 2 (Senate Floor) ↗', url: 'https://www.c-span.org/networks/?channel=c-span-2' }
+    ]
+  }
+};
+
+function setVideoChamber(chamber) {
+  const key = chamber === 'Senate' ? 'Senate' : 'House';
+  const cfg = CHAMBER_STREAMS[key];
+  videoModalTitle.textContent = cfg.title;
+  chamberVideoFrame.src = cfg.embedUrl;
+
+  document.querySelectorAll('[data-video-chamber]').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-video-chamber') === key);
+  });
+
+  videoDirectLinks.innerHTML = cfg.links
+    .map(
+      (l) =>
+        `<a class="source-link" href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)}</a>`
+    )
+    .join('');
+}
+
+function openVideoModal(chamber = 'House') {
+  setVideoChamber(chamber);
+  videoModal.classList.remove('hidden');
+}
+
+function closeVideoModal() {
+  videoModal.classList.add('hidden');
+  chamberVideoFrame.src = 'about:blank';
+}
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replaceAll('&', '&amp;')
@@ -432,6 +486,9 @@ function renderBills() {
               <div data-who-voting="${escapeHtml(bill.id)}">
                 ${renderWhoIsVotingHtml(bill, snap)}
               </div>
+              <button type="button" class="watch-floor-btn" data-watch-chamber="${escapeHtml(bill.chamber)}">
+                📺 Watch Live ${isHouse ? 'House' : 'Senate'} Chamber Floor
+              </button>
             </div>
             <div class="rollcall-col">
               <h4>Approx. When Your Representative Votes</h4>
@@ -496,6 +553,10 @@ function renderBills() {
       const bill = state.bills.find((b) => b.id === btn.getAttribute('data-contact-bill'));
       openContactModal(bill || null);
     });
+  });
+
+  billsContainer.querySelectorAll('[data-watch-chamber]').forEach((btn) => {
+    btn.addEventListener('click', () => openVideoModal(btn.getAttribute('data-watch-chamber')));
   });
 }
 
@@ -801,6 +862,11 @@ quickStateSelect.addEventListener('change', (e) => {
 });
 
 openLocationBtn.addEventListener('click', () => openContactModal(null));
+openVideoBtn.addEventListener('click', () => openVideoModal('Senate'));
+
+document.querySelectorAll('[data-video-chamber]').forEach((btn) => {
+  btn.addEventListener('click', () => setVideoChamber(btn.getAttribute('data-video-chamber')));
+});
 
 stateSelect.addEventListener('change', (e) => {
   fetchRepresentativesForState(e.target.value);
@@ -827,13 +893,18 @@ copyFullEmailBtn.addEventListener('click', copyFullEmail);
 
 document.querySelectorAll('[data-close-modal]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.getElementById(btn.getAttribute('data-close-modal'))?.classList.add('hidden');
+    const id = btn.getAttribute('data-close-modal');
+    if (id === 'videoModal') closeVideoModal();
+    else document.getElementById(id)?.classList.add('hidden');
   });
 });
 
-[contactModal, courseModal].forEach((backdrop) => {
+[contactModal, courseModal, videoModal].forEach((backdrop) => {
   backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) backdrop.classList.add('hidden');
+    if (e.target === backdrop) {
+      if (backdrop === videoModal) closeVideoModal();
+      else backdrop.classList.add('hidden');
+    }
   });
 });
 
@@ -841,6 +912,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     contactModal.classList.add('hidden');
     courseModal.classList.add('hidden');
+    closeVideoModal();
   }
 });
 

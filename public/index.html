@@ -18,6 +18,10 @@
       </div>
 
       <div class="header-actions">
+        <button type="button" class="live-tv-pill" id="openVideoBtn">
+          <span class="pulse-dot"></span>
+          <span>Watch Live Chamber Feed</span>
+        </button>
         <div class="sync-pill" id="syncStatus">
           <span class="pulse-dot"></span>
           <span>Syncing schedule…</span>
@@ -228,6 +232,43 @@
         <button type="button" class="icon-close" data-close-modal="courseModal" aria-label="Close">✕</button>
       </div>
       <div class="modal-body" id="courseModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Live Chamber Video Feed Modal -->
+  <div class="modal-backdrop hidden" id="videoModal" role="dialog" aria-modal="true" aria-labelledby="videoModalTitle">
+    <div class="modal-card modal-video">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">OFFICIAL CONGRESSIONAL FLOOR WEBCAST</span>
+          <h3 id="videoModalTitle">Watch Live Chamber Proceedings</h3>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="videoModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="video-chamber-bar">
+          <div class="chamber-tabs" role="tablist" aria-label="Select chamber video stream">
+            <button type="button" class="tab-btn active" data-video-chamber="House">U.S. House Chamber</button>
+            <button type="button" class="tab-btn" data-video-chamber="Senate">U.S. Senate Chamber</button>
+          </div>
+          <div class="video-direct-links" id="videoDirectLinks"></div>
+        </div>
+
+        <div class="video-frame-wrap">
+          <iframe
+            id="chamberVideoFrame"
+            title="Live Congressional Floor Video Feed"
+            src="about:blank"
+            allow="autoplay; fullscreen"
+            allowfullscreen
+          ></iframe>
+        </div>
+
+        <p class="delivery-note" id="videoStatusNote">
+          Official House &amp; Senate floor cameras stream live whenever the chamber is in session. If the embedded player is
+          blocked by your browser or the chamber is currently in recess, use the direct official links above (or C-SPAN).
+        </p>
+      </div>
     </div>
   </div>
 
