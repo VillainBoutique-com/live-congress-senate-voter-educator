@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CURATED_BILLS } from './data/bills.mjs';
 import { COURSES, getCourseById } from './data/courses.mjs';
-import { US_STATES, getRepresentativesByState } from './data/representatives.mjs';
+import { US_STATES, STATE_SENATORS, getRepresentativesByState } from './data/representatives.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -241,7 +241,21 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/states') {
-      return sendJson(res, 200, { states: US_STATES });
+      const senateRoster = Object.entries(STATE_SENATORS)
+        .flatMap(([st, list]) =>
+          list.map((s) => {
+            const parts = s.name.replace(/^Sen\.\s+/i, '').trim().split(/\s+/);
+            const lastName = parts[parts.length - 1] || s.name;
+            return {
+              name: s.name,
+              lastName,
+              party: s.party,
+              state: st
+            };
+          })
+        )
+        .sort((a, b) => a.lastName.localeCompare(b.lastName));
+      return sendJson(res, 200, { states: US_STATES, senateRoster });
     }
 
     if (pathname === '/api/bills') {

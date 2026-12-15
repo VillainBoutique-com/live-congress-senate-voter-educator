@@ -2,6 +2,7 @@ const state = {
   bills: [],
   courses: [],
   states: [],
+  senateRoster: [],
   chamber: 'All',
   topic: 'All',
   query: '',
@@ -19,6 +20,7 @@ const billsContainer = document.getElementById('billsContainer');
 const coursesGrid = document.getElementById('coursesGrid');
 const topicPills = document.getElementById('topicPills');
 const searchInput = document.getElementById('searchInput');
+const quickStateSelect = document.getElementById('quickStateSelect');
 const syncStatus = document.getElementById('syncStatus');
 const lastUpdatedMeta = document.getElementById('lastUpdatedMeta');
 const statTotal = document.getElementById('statTotal');
@@ -67,29 +69,210 @@ function escapeHtml(str) {
     .replaceAll("'", '&#39;');
 }
 
-function formatCountdown(isoString) {
-  const diffMs = new Date(isoString).getTime() - Date.now();
-  if (Number.isNaN(diffMs)) return 'Schedule Pending';
-  if (diffMs <= 0) return 'FLOOR SESSION ACTIVE';
-
+function formatDurationMs(diffMs) {
+  if (diffMs <= 0) return '00m 00s';
   const totalSeconds = Math.floor(diffMs / 1000);
   const days = Math.floor(totalSeconds / 86400);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-
   const pad = (n) => String(n).padStart(2, '0');
-  if (days > 0) {
-    return `${days}d ${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
-  }
-  return `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+  if (days > 0) return `${days}d ${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+  if (hours > 0) return `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+  return `${pad(minutes)}m ${pad(seconds)}s`;
 }
 
-function updateAllCountdowns() {
-  document.querySelectorAll('[data-countdown-iso]').forEach((el) => {
-    const iso = el.getAttribute('data-countdown-iso');
-    el.textContent = formatCountdown(iso);
-  });
+function formatShortTime(ms) {
+  return new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+function getRollCallSnapshot(bill) {
+  const now = Date.now();
+  const startMs = new Date(bill.scheduledVoteAt).getTime();
+  const durationMin = bill.rollCallDurationMinutes || (bill.chamber === 'Senate' ? 20 : 15);
+  const endMs = startMs + durationMin * 60 * 1000;
+
+  if (Number.isNaN(startMs)) {
+    return { phase: 'pending', startMs, endMs, durationMin, progress: 0 };
+  }
+  if (now < startMs) {
+    return { phase: 'scheduled', startMs, endMs, durationMin, remainingToStartMs: startMs - now, progress: 0 };
+  }
+  if (now >= startMs && now < endMs) {
+    const progress = Math.min(1, Math.max(0, (now - startMs) / (endMs - startMs)));
+    return { phase: 'voting_now', startMs, endMs, durationMin, remainingToCloseMs: endMs - now, progress };
+  }
+  return { phase: 'completed', startMs, endMs, durationMin, progress: 1 };
+}
+
+function renderWhoIsVotingHtml(bill, snap) {
+  if (snap.phase === 'voting_now') {
+    if (bill.chamber === 'Senate' && state.senateRoster.length > 0) {
+      const total = state.senateRoster.length;
+      const currentIdx = Math.min(total - 1, Math.floor(snap.progress * total));
+      const activeSlice = state.senateRoster.slice(currentIdx, Math.min(total, currentIdx + 3));
+      const currentLetter = activeSlice[0]?.lastName?.[0]?.toUpperCase() || 'A';
+      return `
+        <p class="rollcall-status-text">
+          Senate Roll Call Active: ${currentIdx} / ${total} called • Currently at letter <strong>${escapeHtml(currentLetter)}</strong>
+        </p>
+        <div class="voting-now-chips">
+          ${activeSlice
+            .map(
+              (s) =>
+                `<span class="voter-chip active-voter">Voting Now: ${escapeHtml(s.name)} (${escapeHtml(s.party)}-${escapeHtml(
+                  s.state
+                )})</span>`
+            )
+            .join('')}
+        </div>
+      `;
+    }
+
+    const houseRecorded = Math.min(435, Math.floor(snap.progress * 435));
+    return `
+      <p class="rollcall-status-text">
+        House Electronic Vote Open: ~${houseRecorded} / 435 recorded (${snap.durationMin}-min floor window)
+      </p>
+      <div class="voting-now-chips">
+        <span class="voter-chip active-voter">All 435 U.S. House Members Voting Electronically</span>
+      </div>
+    `;
+  }
+
+  if (snap.phase === 'scheduled') {
+    if (bill.chamber === 'Senate') {
+      const firstThree = state.senateRoster.slice(0, 3);
+      return `
+        <p class="rollcall-status-text">
+          Scheduled: U.S. Senate Alphabetical Roll Call (A–Z, ~${snap.durationMin} min)
+        </p>
+        <div class="voting-now-chips">
+          <span class="voter-chip">Up first: ${firstThree.map((s) => `${escapeHtml(s.name)} (${escapeHtml(s.state)})`).join(', ') || 'A–Z Roll Call'}</span>
+        </div>
+      `;
+    }
+    return `
+      <p class="rollcall-status-text">
+        Scheduled: U.S. House ${snap.durationMin}-Minute Electronic Roll Call (435 Members)
+      </p>
+      <div class="voting-now-chips">
+        <span class="voter-chip">Floor window: ${escapeHtml(formatShortTime(snap.startMs))} – ${escapeHtml(formatShortTime(snap.endMs))}</span>
+      </div>
+    `;
+  }
+
+  return `
+    <p class="rollcall-status-text">Floor voting window concluded — awaiting final clerk certification.</p>
+  `;
+}
+
+function renderYourRepTimingHtml(bill, snap) {
+  const stCode = state.selectedStateCode;
+  if (!stCode) {
+    return `<p class="rep-eta-prompt">Select <strong>Your State</strong> above to see approximately when your specific ${
+      bill.chamber === 'Senate' ? 'Senators' : 'House Representative'
+    } will cast their vote.</p>`;
+  }
+
+  const stInfo = state.states.find((s) => s.code === stCode);
+  const now = Date.now();
+
+  if (bill.chamber === 'Senate') {
+    const mySenators = state.senateRoster
+      .map((s, idx) => ({ ...s, rank: idx + 1 }))
+      .filter((s) => s.state === stCode);
+
+    if (!mySenators.length) {
+      return `<p class="rep-eta-prompt">${escapeHtml(stInfo?.name || stCode)} does not have voting U.S. Senators on Senate floor roll calls.</p>`;
+    }
+
+    const total = state.senateRoster.length || 100;
+    return `
+      <div class="rep-eta-list">
+        ${mySenators
+          .map((sen) => {
+            const offsetMs = ((sen.rank - 1) / total) * snap.durationMin * 60 * 1000;
+            const estMs = snap.startMs + offsetMs;
+            let statusText = '';
+            let isVoted = false;
+
+            if (now >= estMs + 45000) {
+              statusText = `Likely cast (~${formatShortTime(estMs)})`;
+              isVoted = true;
+            } else if (now >= estMs - 45000 && now < estMs + 45000) {
+              statusText = `ON DECK / VOTING NOW`;
+              isVoted = true;
+            } else if (snap.phase === 'voting_now') {
+              statusText = `Up in ~${formatDurationMs(estMs - now)} (~${formatShortTime(estMs)})`;
+            } else {
+              statusText = `Est. ~${formatShortTime(estMs)} (A–Z #${sen.rank}/100)`;
+            }
+
+            return `
+              <div class="rep-eta-item">
+                <span class="rep-eta-name">${escapeHtml(sen.name)} (${escapeHtml(sen.party)}-${escapeHtml(sen.state)})</span>
+                <span class="rep-eta-time ${isVoted ? 'voted' : ''}">${escapeHtml(statusText)}</span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
+  // House bill: 15-minute electronic voting window for the user's state delegation
+  const seats = stInfo?.houseSeats || 1;
+  const label =
+    seats === 1
+      ? `${stInfo?.name || stCode} At-Large Representative`
+      : `${stInfo?.name || stCode} U.S. House Rep (${seats} districts)`;
+
+  let windowText = `Est. ${formatShortTime(snap.startMs)} – ${formatShortTime(snap.endMs)}`;
+  let isVoted = false;
+  if (snap.phase === 'voting_now') {
+    windowText = `Voting window open (${formatDurationMs(snap.remainingToCloseMs)} left)`;
+    isVoted = true;
+  } else if (snap.phase === 'completed') {
+    windowText = `Window closed (${formatShortTime(snap.endMs)})`;
+    isVoted = true;
+  }
+
+  return `
+    <div class="rep-eta-list">
+      <div class="rep-eta-item">
+        <span class="rep-eta-name">${escapeHtml(label)}</span>
+        <span class="rep-eta-time ${isVoted ? 'voted' : ''}">${escapeHtml(windowText)}</span>
+      </div>
+    </div>
+  `;
+}
+
+function updateLiveTickers() {
+  for (const bill of state.bills) {
+    const snap = getRollCallSnapshot(bill);
+
+    const timerEl = document.querySelector(`[data-timer-bill="${bill.id}"]`);
+    const labelEl = document.querySelector(`[data-timer-label="${bill.id}"]`);
+    if (timerEl && labelEl) {
+      if (snap.phase === 'voting_now') {
+        labelEl.textContent = 'ROLL CALL CLOSES IN';
+        timerEl.textContent = formatDurationMs(snap.remainingToCloseMs);
+      } else if (snap.phase === 'scheduled') {
+        labelEl.textContent = bill.chamber === 'House' ? 'HOUSE VOTE STARTS IN' : 'SENATE VOTE STARTS IN';
+        timerEl.textContent = formatDurationMs(snap.remainingToStartMs);
+      } else {
+        labelEl.textContent = 'FLOOR VOTE STATUS';
+        timerEl.textContent = 'VOTE CONCLUDED';
+      }
+    }
+
+    const whoEl = document.querySelector(`[data-who-voting="${bill.id}"]`);
+    if (whoEl) whoEl.innerHTML = renderWhoIsVotingHtml(bill, snap);
+
+    const repEtaEl = document.querySelector(`[data-rep-eta="${bill.id}"]`);
+    if (repEtaEl) repEtaEl.innerHTML = renderYourRepTimingHtml(bill, snap);
+  }
 }
 
 function loadSavedState() {
@@ -101,26 +284,32 @@ function loadSavedState() {
 }
 
 function saveState(code) {
+  state.selectedStateCode = code || '';
   try {
     if (code) localStorage.setItem(STORAGE_KEY, code);
+    else localStorage.removeItem(STORAGE_KEY);
   } catch {
     // ignore storage errors
   }
-  refreshStatePill();
+  refreshStateSelectors();
+  updateLiveTickers();
 }
 
-function refreshStatePill() {
-  const saved = loadSavedState();
-  const match = state.states.find((s) => s.code === saved);
+function refreshStateSelectors() {
+  const code = state.selectedStateCode;
+  const match = state.states.find((s) => s.code === code);
   savedStateLabel.textContent = match ? `State: ${match.name}` : 'Select Your State';
+  if (quickStateSelect.value !== code) quickStateSelect.value = code;
+  if (stateSelect.value !== code) stateSelect.value = code;
 }
 
-function populateStateDropdown() {
-  stateSelect.innerHTML =
-    '<option value="">— Choose your state —</option>' +
-    state.states
-      .map((s) => `<option value="${escapeHtml(s.code)}">${escapeHtml(s.name)} (${escapeHtml(s.code)})</option>`)
-      .join('');
+function populateStateDropdowns() {
+  const optionsHtml = state.states
+    .map((s) => `<option value="${escapeHtml(s.code)}">${escapeHtml(s.name)} (${escapeHtml(s.code)})</option>`)
+    .join('');
+
+  stateSelect.innerHTML = '<option value="">— Choose your state —</option>' + optionsHtml;
+  quickStateSelect.innerHTML = '<option value="">Your State (See When Your Reps Vote)</option>' + optionsHtml;
 }
 
 function renderTopicPills() {
@@ -178,7 +367,9 @@ function renderBills() {
   billsContainer.innerHTML = filtered
     .map((bill) => {
       const isHouse = bill.chamber === 'House';
-      const statusLive = bill.voteStatus === 'On Floor Today';
+      const snap = getRollCallSnapshot(bill);
+      const isLiveNow = snap.phase === 'voting_now';
+      const statusLive = isLiveNow || bill.voteStatus === 'On Floor Today';
       const voteDate = new Date(bill.scheduledVoteAt).toLocaleString(undefined, {
         weekday: 'short',
         month: 'short',
@@ -196,6 +387,17 @@ function renderBills() {
         )
         .join('');
 
+      const timerLabel = isLiveNow
+        ? 'ROLL CALL CLOSES IN'
+        : isHouse
+          ? 'HOUSE VOTE STARTS IN'
+          : 'SENATE VOTE STARTS IN';
+      const timerValue = isLiveNow
+        ? formatDurationMs(snap.remainingToCloseMs)
+        : snap.phase === 'scheduled'
+          ? formatDurationMs(snap.remainingToStartMs)
+          : 'VOTE CONCLUDED';
+
       return `
         <article class="bill-card">
           <div class="bill-top">
@@ -203,7 +405,9 @@ function renderBills() {
               <div class="bill-badges">
                 <span class="badge ${isHouse ? 'badge-house' : 'badge-senate'}">${isHouse ? 'U.S. House' : 'U.S. Senate'}</span>
                 <span class="badge badge-billnum">${escapeHtml(bill.billNumber)}</span>
-                <span class="badge ${statusLive ? 'badge-status-live' : 'badge-status-soon'}">${escapeHtml(bill.voteStatus)}</span>
+                <span class="badge ${statusLive ? 'badge-status-live' : 'badge-status-soon'}">${escapeHtml(
+                  isLiveNow ? 'LIVE — VOTING NOW' : bill.voteStatus
+                )}</span>
                 <span class="badge badge-topic">${escapeHtml(bill.topicTag || bill.policyArea)}</span>
               </div>
               <h3 class="bill-title">${escapeHtml(bill.title)}</h3>
@@ -213,12 +417,27 @@ function renderBills() {
               </div>
             </div>
 
-            <div class="countdown-box" aria-label="Vote countdown">
-              <span class="countdown-label">${isHouse ? 'House Floor Countdown' : 'Senate Floor Countdown'}</span>
-              <div class="countdown-timer" data-countdown-iso="${escapeHtml(bill.scheduledVoteAt)}">
-                ${escapeHtml(formatCountdown(bill.scheduledVoteAt))}
+            <div class="countdown-box ${isLiveNow ? 'is-live' : ''}" aria-label="Vote countdown">
+              <span class="countdown-label" data-timer-label="${escapeHtml(bill.id)}">${escapeHtml(timerLabel)}</span>
+              <div class="countdown-timer" data-timer-bill="${escapeHtml(bill.id)}">
+                ${escapeHtml(timerValue)}
               </div>
-              <span class="countdown-sub">Target: ${escapeHtml(voteDate)}</span>
+              <span class="countdown-sub">${isLiveNow ? 'Opened' : 'Target'}: ${escapeHtml(voteDate)}</span>
+            </div>
+          </div>
+
+          <div class="rollcall-panel ${isLiveNow ? 'is-live' : ''}">
+            <div class="rollcall-col">
+              <h4>${isLiveNow ? '<span class="live-dot-inline"></span> Who Is Currently Voting' : 'Floor Roll-Call Schedule'}</h4>
+              <div data-who-voting="${escapeHtml(bill.id)}">
+                ${renderWhoIsVotingHtml(bill, snap)}
+              </div>
+            </div>
+            <div class="rollcall-col">
+              <h4>Approx. When Your Representative Votes</h4>
+              <div data-rep-eta="${escapeHtml(bill.id)}">
+                ${renderYourRepTimingHtml(bill, snap)}
+              </div>
             </div>
           </div>
 
@@ -364,7 +583,7 @@ function openContactModal(bill) {
     messageSubject.value = 'Constituent Message Regarding Upcoming Congressional Vote';
   }
 
-  const saved = loadSavedState();
+  const saved = state.selectedStateCode || loadSavedState();
   stateSelect.value = saved || '';
 
   if (saved) {
@@ -400,13 +619,10 @@ async function fetchRepresentativesForState(stateCode) {
       return;
     }
 
-    state.selectedStateCode = stateCode;
     saveState(stateCode);
 
     const reps = data.votingRepresentatives || [];
     state.repsList = reps;
-
-    // Default selection: for Senate (2 reps) select both or first; for House select first
     state.selectedRepIds = new Set(reps.length > 0 ? [reps[0].id] : []);
 
     if (chamber === 'Senate') {
@@ -580,6 +796,10 @@ searchInput.addEventListener('input', (e) => {
   renderBills();
 });
 
+quickStateSelect.addEventListener('change', (e) => {
+  saveState(e.target.value);
+});
+
 openLocationBtn.addEventListener('click', () => openContactModal(null));
 
 stateSelect.addEventListener('change', (e) => {
@@ -639,9 +859,11 @@ async function init() {
     state.bills = billsData.bills || [];
     state.courses = coursesData.courses || [];
     state.states = statesData.states || [];
+    state.senateRoster = statesData.senateRoster || [];
+    state.selectedStateCode = loadSavedState();
 
-    populateStateDropdown();
-    refreshStatePill();
+    populateStateDropdowns();
+    refreshStateSelectors();
 
     const houseCount = state.bills.filter((b) => b.chamber === 'House').length;
     const senateCount = state.bills.filter((b) => b.chamber === 'Senate').length;
@@ -651,7 +873,7 @@ async function init() {
 
     const isLive = billsData.source === 'congress.gov-live';
     syncStatus.innerHTML = `<span class="pulse-dot"></span><span>${
-      isLive ? 'Live Congress.gov Sync' : 'Live Countdown Ready'
+      isLive ? 'Live Congress.gov Sync' : 'Live Roll Call Ready'
     }</span>`;
     lastUpdatedMeta.textContent = `Last updated: ${new Date(billsData.updatedAt).toLocaleTimeString()}`;
 
@@ -659,7 +881,7 @@ async function init() {
     renderBills();
     renderCoursesDirectory();
 
-    setInterval(updateAllCountdowns, 1000);
+    setInterval(updateLiveTickers, 1000);
   } catch (err) {
     billsContainer.innerHTML = `<div class="empty-state">Failed to load legislative data: ${escapeHtml(err.message)}</div>`;
   }
