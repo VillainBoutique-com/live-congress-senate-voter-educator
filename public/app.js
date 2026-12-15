@@ -1,15 +1,18 @@
 const state = {
   bills: [],
   courses: [],
+  states: [],
   chamber: 'All',
   topic: 'All',
   query: '',
   activeBill: null,
-  representativesData: null,
-  selectedRepId: null
+  selectedStateCode: '',
+  repsList: [],
+  repFilter: '',
+  selectedRepIds: new Set()
 };
 
-const STORAGE_KEY = 'lcv_voter_location_v1';
+const STORAGE_KEY = 'lcv_voter_state_v2';
 
 // DOM refs
 const billsContainer = document.getElementById('billsContainer');
@@ -21,31 +24,35 @@ const lastUpdatedMeta = document.getElementById('lastUpdatedMeta');
 const statTotal = document.getElementById('statTotal');
 const statHouse = document.getElementById('statHouse');
 const statSenate = document.getElementById('statSenate');
-const savedLocationLabel = document.getElementById('savedLocationLabel');
+const savedStateLabel = document.getElementById('savedStateLabel');
 const openLocationBtn = document.getElementById('openLocationBtn');
 
 // Contact Modal refs
 const contactModal = document.getElementById('contactModal');
 const contactBillBadge = document.getElementById('contactBillBadge');
 const contactModalTitle = document.getElementById('contactModalTitle');
-const locationForm = document.getElementById('locationForm');
-const streetInput = document.getElementById('streetInput');
-const zipInput = document.getElementById('zipInput');
+const stateSelect = document.getElementById('stateSelect');
+const repFilterWrap = document.getElementById('repFilterWrap');
+const repFilterInput = document.getElementById('repFilterInput');
 const locationFeedback = document.getElementById('locationFeedback');
 const repsSection = document.getElementById('repsSection');
+const repsSectionTitle = document.getElementById('repsSectionTitle');
 const repsChamberHint = document.getElementById('repsChamberHint');
+const selectAllRepsBtn = document.getElementById('selectAllRepsBtn');
+const clearRepsBtn = document.getElementById('clearRepsBtn');
 const repsGrid = document.getElementById('repsGrid');
 const composeSection = document.getElementById('composeSection');
-const selectedRepDisplay = document.getElementById('selectedRepDisplay');
-const selectedRepPhoneDisplay = document.getElementById('selectedRepPhoneDisplay');
+const emailToPreview = document.getElementById('emailToPreview');
+const emailCcRow = document.getElementById('emailCcRow');
+const emailCcPreview = document.getElementById('emailCcPreview');
 const messageSubject = document.getElementById('messageSubject');
 const messageBody = document.getElementById('messageBody');
-const copyAndOpenBtn = document.getElementById('copyAndOpenBtn');
-const copyOnlyBtn = document.getElementById('copyOnlyBtn');
-const callRepBtn = document.getElementById('callRepBtn');
+const openMailtoBtn = document.getElementById('openMailtoBtn');
+const copyFullEmailBtn = document.getElementById('copyFullEmailBtn');
+const officialFormsRow = document.getElementById('officialFormsRow');
 const copyToast = document.getElementById('copyToast');
 
-// Course Modal refs
+// Guide Modal refs
 const courseModal = document.getElementById('courseModal');
 const courseModalTopic = document.getElementById('courseModalTopic');
 const courseModalTitle = document.getElementById('courseModalTitle');
@@ -85,32 +92,35 @@ function updateAllCountdowns() {
   });
 }
 
-function loadSavedLocation() {
+function loadSavedState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
+    return localStorage.getItem(STORAGE_KEY) || '';
   } catch {
-    return null;
+    return '';
   }
 }
 
-function saveLocation(loc) {
+function saveState(code) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(loc));
+    if (code) localStorage.setItem(STORAGE_KEY, code);
   } catch {
     // ignore storage errors
   }
-  refreshLocationPill();
+  refreshStatePill();
 }
 
-function refreshLocationPill() {
-  const saved = loadSavedLocation();
-  if (saved?.zip) {
-    savedLocationLabel.textContent = `District ZIP: ${saved.zip} (Change)`;
-  } else {
-    savedLocationLabel.textContent = 'Set Your Address / ZIP';
-  }
+function refreshStatePill() {
+  const saved = loadSavedState();
+  const match = state.states.find((s) => s.code === saved);
+  savedStateLabel.textContent = match ? `State: ${match.name}` : 'Select Your State';
+}
+
+function populateStateDropdown() {
+  stateSelect.innerHTML =
+    '<option value="">— Choose your state —</option>' +
+    state.states
+      .map((s) => `<option value="${escapeHtml(s.code)}">${escapeHtml(s.name)} (${escapeHtml(s.code)})</option>`)
+      .join('');
 }
 
 function renderTopicPills() {
@@ -219,7 +229,7 @@ function renderBills() {
             </div>
 
             <div class="provisions-box">
-              <h4>Key Provisions &amp; Real-World Scope</h4>
+              <h4>Key Provisions &amp; What This Vote Changes</h4>
               <ul class="provisions-list">
                 ${(bill.keyProvisions || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
               </ul>
@@ -238,19 +248,19 @@ function renderBills() {
               </div>
 
               <div class="courses-box">
-                <h4>Related Short Courses &amp; Context</h4>
-                <div class="course-chips">${coursesHtml || '<span class="muted">General civic primer</span>'}</div>
+                <h4>Education on This Vote</h4>
+                <div class="course-chips">${coursesHtml || '<span class="muted">General legislative guide</span>'}</div>
               </div>
             </div>
           </div>
 
           <div class="bill-contact-bar">
             <div class="contact-prompt">
-              <strong>Would you like to share your opinion on this subject?</strong>
-              <span>Look up your ${isHouse ? 'U.S. Representative' : 'U.S. Senators'} &amp; send a message with <strong>${escapeHtml(bill.billNumber)}</strong> pre-filled in the subject.</span>
+              <strong>Would you like to share your opinion on this vote?</strong>
+              <span>Pick your state, choose one or all representatives voting on <strong>${escapeHtml(bill.billNumber)}</strong>, and send with the subject pre-filled.</span>
             </div>
             <button type="button" class="btn btn-primary" data-contact-bill="${escapeHtml(bill.id)}">
-              Contact Your Representative
+              Contact Your Representative About This Bill
             </button>
           </div>
         </article>
@@ -281,7 +291,7 @@ function renderCoursesDirectory() {
           <p>${escapeHtml(course.summary)}</p>
         </div>
         <button type="button" class="btn btn-outline" data-open-course="${escapeHtml(course.id)}">
-          Read Short Course &amp; Sources
+          Read Vote Guide &amp; Sources
         </button>
       </article>
     `
@@ -301,7 +311,6 @@ function openCourseModal(courseId) {
   courseModalTitle.textContent = course.title;
 
   courseModalBody.innerHTML = `
-    ${course.contentNotice ? `<div class="content-notice"><strong>Content Context Notice:</strong> ${escapeHtml(course.contentNotice)}</div>` : ''}
     <p style="margin:0;font-size:0.96rem;">${escapeHtml(course.summary)}</p>
     <div class="modal-section">
       <h4 style="margin:0 0 8px;">Key Verified Facts</h4>
@@ -310,7 +319,7 @@ function openCourseModal(courseId) {
       </ul>
     </div>
     <div class="modal-section">
-      <h4 style="margin:0 0 12px;">Course Modules</h4>
+      <h4 style="margin:0 0 12px;">Background Breakdown</h4>
       ${course.modules
         .map(
           (m) => `
@@ -340,57 +349,82 @@ function openCourseModal(courseId) {
 
 function openContactModal(bill) {
   state.activeBill = bill;
+  state.repFilter = '';
+  repFilterInput.value = '';
   copyToast.classList.add('hidden');
   locationFeedback.classList.add('hidden');
 
   if (bill) {
     contactBillBadge.textContent = `${bill.chamber.toUpperCase()} VOTE • ${bill.billNumber}`;
-    contactModalTitle.textContent = `Would you like to share your opinion on ${bill.billNumber}?`;
-    messageSubject.value = `Constituent Opinion on ${bill.billNumber}: ${bill.title}`;
-    repsChamberHint.textContent = `This bill is scheduled in the U.S. ${bill.chamber}. We highlighted your ${
-      bill.chamber === 'House' ? 'U.S. Representative' : 'U.S. Senators'
-    }, or you can pick any of your representatives below.`;
+    contactModalTitle.textContent = `Contact Your Representative About ${bill.billNumber}`;
+    messageSubject.value = `${bill.billNumber} — ${bill.title}`;
   } else {
-    contactBillBadge.textContent = 'YOUR CONGRESSIONAL DELEGATION';
-    contactModalTitle.textContent = 'Find & Contact Your U.S. Representatives';
-    messageSubject.value = 'Constituent Opinion on Upcoming Congressional Legislation';
-    repsChamberHint.textContent = 'Enter your address & ZIP to look up your U.S. House Representative and 2 U.S. Senators.';
+    contactBillBadge.textContent = 'CONGRESSIONAL DELEGATION';
+    contactModalTitle.textContent = 'Contact Your Representatives';
+    messageSubject.value = 'Constituent Message Regarding Upcoming Congressional Vote';
   }
 
-  const saved = loadSavedLocation();
-  if (saved?.zip) {
-    streetInput.value = saved.address || '';
-    zipInput.value = saved.zip || '';
-    fetchRepresentatives(saved.address || '', saved.zip);
+  const saved = loadSavedState();
+  stateSelect.value = saved || '';
+
+  if (saved) {
+    fetchRepresentativesForState(saved);
   } else {
+    state.repsList = [];
+    state.selectedRepIds = new Set();
     repsSection.classList.add('hidden');
     composeSection.classList.add('hidden');
+    repFilterWrap.classList.add('hidden');
   }
 
   contactModal.classList.remove('hidden');
 }
 
-async function fetchRepresentatives(address, zip) {
+async function fetchRepresentativesForState(stateCode) {
   locationFeedback.classList.add('hidden');
+  if (!stateCode) {
+    repsSection.classList.add('hidden');
+    composeSection.classList.add('hidden');
+    repFilterWrap.classList.add('hidden');
+    return;
+  }
+
+  const chamber = state.activeBill?.chamber || 'All';
   try {
-    const params = new URLSearchParams({ address, zip });
+    const params = new URLSearchParams({ state: stateCode, chamber });
     const res = await fetch(`/api/representatives?${params.toString()}`);
     const data = await res.json();
     if (!res.ok) {
-      locationFeedback.textContent = data.error || 'Could not look up representatives.';
+      locationFeedback.textContent = data.error || 'Could not load representatives for that state.';
       locationFeedback.classList.remove('hidden');
       return;
     }
 
-    state.representativesData = data;
-    saveLocation({ address, zip });
+    state.selectedStateCode = stateCode;
+    saveState(stateCode);
 
-    // Pre-select the representative matching the active bill's chamber
-    const targetChamber = state.activeBill?.chamber || 'House';
-    const defaultRep =
-      data.representatives.find((r) => r.chamber === targetChamber) || data.representatives[0];
-    state.selectedRepId = defaultRep?.id || null;
+    const reps = data.votingRepresentatives || [];
+    state.repsList = reps;
 
+    // Default selection: for Senate (2 reps) select both or first; for House select first
+    state.selectedRepIds = new Set(reps.length > 0 ? [reps[0].id] : []);
+
+    if (chamber === 'Senate') {
+      repsSectionTitle.textContent = `${data.stateName} U.S. Senators voting on this bill`;
+      repsChamberHint.textContent =
+        reps.length === 0
+          ? `${data.stateName} does not have voting U.S. Senators.`
+          : 'Select one Senator or click "Select All (CC)" to email both Senators at once.';
+    } else if (chamber === 'House') {
+      repsSectionTitle.textContent = `${data.stateName} U.S. House Representatives voting on this bill`;
+      repsChamberHint.textContent =
+        'Select your district representative, or select multiple / all to CC them on the email.';
+    } else {
+      repsSectionTitle.textContent = `${data.stateName} Congressional Delegation`;
+      repsChamberHint.textContent = 'Select one or multiple representatives (additional recipients are CC’d).';
+    }
+
+    repFilterWrap.classList.toggle('hidden', reps.length <= 6);
     renderRepresentatives();
     repsSection.classList.remove('hidden');
     composeSection.classList.remove('hidden');
@@ -400,66 +434,134 @@ async function fetchRepresentatives(address, zip) {
   }
 }
 
-function renderRepresentatives() {
-  const reps = state.representativesData?.representatives || [];
-  const billChamber = state.activeBill?.chamber;
-
-  repsGrid.innerHTML = reps
-    .map((rep) => {
-      const isSelected = rep.id === state.selectedRepId;
-      const isVotingChamber = billChamber && rep.chamber === billChamber;
-      return `
-        <button type="button" class="rep-card ${isSelected ? 'selected' : ''}" data-select-rep="${escapeHtml(rep.id)}">
-          ${isVotingChamber ? `<span class="rep-voting-tag">Voting on this bill in the ${escapeHtml(rep.chamber)}</span>` : ''}
-          <span class="rep-name">${escapeHtml(rep.name)}</span>
-          <span class="rep-sub">${escapeHtml(rep.role)} • ${escapeHtml(rep.party)} • ${escapeHtml(rep.district)}</span>
-          <span class="rep-sub">Office: ${escapeHtml(rep.phone)}</span>
-        </button>
-      `;
-    })
-    .join('');
-
-  repsGrid.querySelectorAll('[data-select-rep]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.selectedRepId = btn.getAttribute('data-select-rep');
-      renderRepresentatives();
-    });
-  });
-
-  const selected = reps.find((r) => r.id === state.selectedRepId);
-  if (selected) {
-    selectedRepDisplay.textContent = `${selected.name} (${selected.role}, ${selected.district})`;
-    selectedRepPhoneDisplay.textContent = `Phone: ${selected.phone}`;
-    const telDigits = selected.phone.replace(/\D/g, '');
-    callRepBtn.href = `tel:+1${telDigits}`;
-    callRepBtn.textContent = `Call ${selected.phone}`;
-  }
+function getVisibleReps() {
+  const q = state.repFilter.trim().toLowerCase();
+  if (!q) return state.repsList;
+  return state.repsList.filter((r) =>
+    `${r.name} ${r.district} ${r.role} ${r.party}`.toLowerCase().includes(q)
+  );
 }
 
-function buildFormattedClipboardText() {
+function getSelectedReps() {
+  return state.repsList.filter((r) => state.selectedRepIds.has(r.id));
+}
+
+function renderRepresentatives() {
+  const visible = getVisibleReps();
+
+  if (!visible.length) {
+    repsGrid.innerHTML = '<div class="muted">No matching representatives found for this selection.</div>';
+  } else {
+    repsGrid.innerHTML = visible
+      .map((rep) => {
+        const checked = state.selectedRepIds.has(rep.id);
+        return `
+          <label class="rep-card ${checked ? 'selected' : ''}" data-rep-card="${escapeHtml(rep.id)}">
+            <input type="checkbox" class="rep-checkbox" data-toggle-rep="${escapeHtml(rep.id)}" ${checked ? 'checked' : ''} />
+            <div class="rep-info">
+              <span class="rep-name">${escapeHtml(rep.name)}</span>
+              <span class="rep-sub">${escapeHtml(rep.role)} • ${escapeHtml(rep.party)} • ${escapeHtml(rep.district)}</span>
+              <span class="rep-sub">${escapeHtml(rep.phone)}</span>
+            </div>
+          </label>
+        `;
+      })
+      .join('');
+
+    repsGrid.querySelectorAll('[data-toggle-rep]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const id = cb.getAttribute('data-toggle-rep');
+        if (cb.checked) state.selectedRepIds.add(id);
+        else state.selectedRepIds.delete(id);
+        renderRepresentatives();
+      });
+    });
+  }
+
+  updateEmailPreview();
+}
+
+function buildMailtoHref(selected) {
+  if (!selected.length) return '#';
+  const primary = selected[0];
+  const ccList = selected.slice(1).map((r) => r.email);
   const subject = messageSubject.value.trim();
   const body = messageBody.value.trim();
-  return `Subject: ${subject}\n\n${body || '[Write your message here]'}`;
+
+  const params = [];
+  if (ccList.length) params.push(`cc=${encodeURIComponent(ccList.join(','))}`);
+  if (subject) params.push(`subject=${encodeURIComponent(subject)}`);
+  if (body) params.push(`body=${encodeURIComponent(body)}`);
+
+  return `mailto:${encodeURIComponent(primary.email)}${params.length ? '?' + params.join('&') : ''}`;
 }
 
-async function copyMessageToClipboard(openForm) {
-  const reps = state.representativesData?.representatives || [];
-  const selected = reps.find((r) => r.id === state.selectedRepId);
-  const text = buildFormattedClipboardText();
+function updateEmailPreview() {
+  const selected = getSelectedReps();
 
-  try {
-    await navigator.clipboard.writeText(text);
-    copyToast.textContent = openForm
-      ? `Copied subject & message! Opening ${selected?.name || 'official'} contact form…`
-      : 'Copied subject & message to your clipboard.';
-    copyToast.classList.remove('hidden');
-  } catch {
-    copyToast.textContent = 'Ready to paste — copy the subject and message from the fields above.';
-    copyToast.classList.remove('hidden');
+  if (!selected.length) {
+    emailToPreview.textContent = 'Select at least one representative above';
+    emailCcRow.classList.add('hidden');
+    openMailtoBtn.href = '#';
+    openMailtoBtn.classList.add('disabled');
+    officialFormsRow.innerHTML = '';
+    return;
   }
 
-  if (openForm && selected?.contactUrl) {
-    window.open(selected.contactUrl, '_blank', 'noopener,noreferrer');
+  const primary = selected[0];
+  const ccReps = selected.slice(1);
+
+  emailToPreview.textContent = `${primary.name} <${primary.email}>`;
+
+  if (ccReps.length > 0) {
+    emailCcRow.classList.remove('hidden');
+    emailCcPreview.textContent = ccReps.map((r) => `${r.name} <${r.email}>`).join(', ');
+  } else {
+    emailCcRow.classList.add('hidden');
+    emailCcPreview.textContent = '';
+  }
+
+  openMailtoBtn.href = buildMailtoHref(selected);
+  openMailtoBtn.classList.remove('disabled');
+
+  const uniqueForms = [];
+  const seenUrls = new Set();
+  for (const rep of selected.slice(0, 4)) {
+    if (rep.contactUrl && !seenUrls.has(rep.contactUrl)) {
+      seenUrls.add(rep.contactUrl);
+      uniqueForms.push(rep);
+    }
+  }
+
+  officialFormsRow.innerHTML =
+    '<span class="muted" style="font-size:0.8rem;font-weight:600;">Official Web Forms:</span>' +
+    uniqueForms
+      .map(
+        (r) =>
+          `<a class="source-link" href="${escapeHtml(r.contactUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.name)} Form ↗</a>`
+      )
+      .join('');
+}
+
+async function copyFullEmail() {
+  const selected = getSelectedReps();
+  const primary = selected[0];
+  const ccReps = selected.slice(1);
+  const lines = [
+    `To: ${primary ? `${primary.name} <${primary.email}>` : ''}`,
+    ...(ccReps.length ? [`CC: ${ccReps.map((r) => `${r.name} <${r.email}>`).join(', ')}`] : []),
+    `Subject: ${messageSubject.value.trim()}`,
+    '',
+    messageBody.value.trim() || '[Write your message here]'
+  ];
+
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'));
+    copyToast.textContent = 'Copied To, CC, Subject, and Message to your clipboard!';
+    copyToast.classList.remove('hidden');
+  } catch {
+    copyToast.textContent = 'Copy ready — select and copy your message from the fields above.';
+    copyToast.classList.remove('hidden');
   }
 }
 
@@ -480,13 +582,28 @@ searchInput.addEventListener('input', (e) => {
 
 openLocationBtn.addEventListener('click', () => openContactModal(null));
 
-locationForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  fetchRepresentatives(streetInput.value.trim(), zipInput.value.trim());
+stateSelect.addEventListener('change', (e) => {
+  fetchRepresentativesForState(e.target.value);
 });
 
-copyAndOpenBtn.addEventListener('click', () => copyMessageToClipboard(true));
-copyOnlyBtn.addEventListener('click', () => copyMessageToClipboard(false));
+repFilterInput.addEventListener('input', (e) => {
+  state.repFilter = e.target.value;
+  renderRepresentatives();
+});
+
+selectAllRepsBtn.addEventListener('click', () => {
+  getVisibleReps().forEach((r) => state.selectedRepIds.add(r.id));
+  renderRepresentatives();
+});
+
+clearRepsBtn.addEventListener('click', () => {
+  state.selectedRepIds.clear();
+  renderRepresentatives();
+});
+
+messageSubject.addEventListener('input', updateEmailPreview);
+messageBody.addEventListener('input', updateEmailPreview);
+copyFullEmailBtn.addEventListener('click', copyFullEmail);
 
 document.querySelectorAll('[data-close-modal]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -509,14 +626,22 @@ document.addEventListener('keydown', (e) => {
 
 // Boot
 async function init() {
-  refreshLocationPill();
   try {
-    const [billsRes, coursesRes] = await Promise.all([fetch('/api/bills'), fetch('/api/courses')]);
+    const [billsRes, coursesRes, statesRes] = await Promise.all([
+      fetch('/api/bills'),
+      fetch('/api/courses'),
+      fetch('/api/states')
+    ]);
     const billsData = await billsRes.json();
     const coursesData = await coursesRes.json();
+    const statesData = await statesRes.json();
 
     state.bills = billsData.bills || [];
     state.courses = coursesData.courses || [];
+    state.states = statesData.states || [];
+
+    populateStateDropdown();
+    refreshStatePill();
 
     const houseCount = state.bills.filter((b) => b.chamber === 'House').length;
     const senateCount = state.bills.filter((b) => b.chamber === 'Senate').length;

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CURATED_BILLS } from './data/bills.mjs';
 import { COURSES, getCourseById } from './data/courses.mjs';
-import { buildFallbackRepresentatives, stateFromZip } from './data/representatives.mjs';
+import { US_STATES, getRepresentativesByState } from './data/representatives.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -34,7 +34,6 @@ await loadEnv();
 const PORT = Number(process.env.PORT || 3000);
 const CONGRESS_API_KEY = (process.env.CONGRESS_API_KEY || '').trim();
 
-// Simple in-memory cache for live Congress.gov API calls (15 minutes)
 let billsCache = { fetchedAt: 0, source: 'curated', items: null };
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
@@ -44,13 +43,13 @@ function matchCoursesForText(text = '') {
   if (/defense|military|war|armed|veteran|foreign|security|aumf|ndaa/.test(lower)) {
     matched.add('war-powers-defense');
   }
-  if (/drug|fentanyl|opioid|substance|narcotic|overdose|marijuana|cannabis/.test(lower)) {
+  if (/drug|fentanyl|opioid|substance|narcotic|overdose|controlled/.test(lower)) {
     matched.add('drug-policy-public-health');
   }
-  if (/contracep|reproduct|health|medicaid|hospital|emtala|abortion|clinic|patient/.test(lower)) {
+  if (/contracep|health|medicaid|hospital|emtala|clinic|patient|fda/.test(lower)) {
     matched.add('reproductive-bodily-autonomy');
   }
-  if (/privacy|data|surveillance|fisa|warrant|cyber|tech|internet|social media|ai\b/.test(lower)) {
+  if (/privacy|data|surveillance|fisa|warrant|cyber|tech|internet/.test(lower)) {
     matched.add('digital-privacy-surveillance');
   }
   if (/appropriat|budget|tax|debt|spending|fiscal|continuing resolution|treasury/.test(lower)) {
@@ -122,7 +121,7 @@ async function fetchLiveCongressBills() {
           b.latestAction?.text || 'Updated on Congress.gov'
         }`,
         plainEnglishBrief:
-          'Live legislative record pulled from the official Congress.gov API. Open the full official bill text and CRS summary below to inspect exact statutory language, or review the linked voter education course for background context.',
+          'Live legislative record synced from the official Congress.gov API. Open the full official bill text below to inspect exact statutory language, or review the linked vote education guide.',
         keyProvisions: [
           `Latest Action: ${b.latestAction?.text || 'Pending floor scheduling'}`,
           `Origin Chamber: ${b.originChamber || (isSenate ? 'Senate' : 'House')}`,
@@ -139,7 +138,6 @@ async function fetchLiveCongressBills() {
       });
     });
 
-    // Combine live API bills with curated upcoming floor bills
     const combined = [...liveMapped, ...CURATED_BILLS.map(attachCourses)];
     billsCache = { fetchedAt: now, source: 'congress.gov-live', items: combined };
     return { source: 'congress.gov-live', bills: combined };
@@ -152,94 +150,61 @@ async function fetchLiveCongressBills() {
   }
 }
 
-async function lookupRepresentatives({ address, zip }) {
-  const cleanedZip = String(zip || '').replace(/\D/g, '').slice(0, 5);
-  const fullQuery = [address, cleanedZip].filter(Boolean).join(', ');
+async function fetchStateRepresentatives(stateCode, chamber) {
+  const base = getRepresentativesByState(stateCode, chamber);
+  if (!base) return null;
 
-  let resolvedState = stateFromZip(cleanedZip);
-  let resolvedDistrict = null;
-  let lookupSource = 'zip-directory';
-
-  // Try free official U.S. Census Geocoder API when a street address is provided
-  if (address && cleanedZip) {
+  // If CONGRESS_API_KEY is set and chamber is House or All, enrich with live House member names
+  if (CONGRESS_API_KEY && (chamber === 'House' || chamber === 'All')) {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 4500);
-      const censusUrl =
-        'https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress?' +
-        new URLSearchParams({
-          address: fullQuery,
-          benchmark: 'Public_AR_Current',
-          vintage: 'Current_Current',
-          format: 'json'
-        }).toString();
-
-      const res = await fetch(censusUrl, { signal: controller.signal });
-      clearTimeout(timer);
-
-      if (res.ok) {
-        const data = await res.json();
-        const match = data?.result?.addressMatches?.[0];
-        if (match) {
-          const st = match.addressComponents?.state;
-          const geos = match.geographies || {};
-          const cdKey = Object.keys(geos).find((k) => k.toLowerCase().includes('congressional district'));
-          const cdObj = cdKey ? geos[cdKey]?.[0] : null;
-          if (st) resolvedState = st;
-          if (cdObj?.BASENAME) {
-            resolvedDistrict = String(cdObj.BASENAME).replace(/^0+/, '') || 'At-Large';
-            lookupSource = 'us-census-geocoder';
-          }
-        }
-      }
-    } catch {
-      // Fall back cleanly to ZIP-to-state directory
-    }
-  }
-
-  const result = buildFallbackRepresentatives({
-    state: resolvedState,
-    district: resolvedDistrict,
-    zip: cleanedZip
-  });
-
-  // If we have a CONGRESS_API_KEY and a resolved state + district, enrich the House member name
-  if (CONGRESS_API_KEY && resolvedState && resolvedDistrict) {
-    try {
-      const distNum = resolvedDistrict === 'At-Large' ? '0' : resolvedDistrict;
-      const memberUrl = `https://api.congress.gov/v3/member/${encodeURIComponent(
-        resolvedState
-      )}/${encodeURIComponent(distNum)}?currentMember=true&format=json&api_key=${encodeURIComponent(
-        CONGRESS_API_KEY
-      )}`;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4000);
-      const res = await fetch(memberUrl, { signal: controller.signal });
+      const url = `https://api.congress.gov/v3/member/${encodeURIComponent(
+        base.state
+      )}?currentMember=true&limit=60&format=json&api_key=${encodeURIComponent(CONGRESS_API_KEY)}`;
+      const res = await fetch(url, { signal: controller.signal });
       clearTimeout(timer);
 
       if (res.ok) {
         const json = await res.json();
-        const m = json?.members?.[0];
-        if (m?.name) {
-          const houseRep = result.representatives.find((r) => r.chamber === 'House');
-          if (houseRep) {
-            houseRep.name = `Rep. ${m.name}`;
-            houseRep.party = m.partyName ? m.partyName[0] : houseRep.party;
-            houseRep.note = 'Matched live via U.S. Census Geocoder + Congress.gov API.';
-            lookupSource = 'census+congress.gov';
-          }
+        const liveMembers = Array.isArray(json.members) ? json.members : [];
+        const liveHouse = liveMembers
+          .filter((m) => m.district != null)
+          .sort((a, b) => Number(a.district) - Number(b.district))
+          .map((m) => {
+            const dist = m.district === 0 ? `${base.state}-AL` : `${base.state}-${m.district}`;
+            const slug = String(m.name || dist)
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '.')
+              .replace(/^\.|\.$/g, '');
+            return {
+              id: `house-live-${base.state}-${m.district}`,
+              chamber: 'House',
+              role: 'U.S. House Representative',
+              name: `Rep. ${m.name}`,
+              party: m.partyName ? m.partyName[0] : 'House',
+              state: base.state,
+              stateName: base.stateName,
+              district: dist,
+              phone: '(202) 225-3121',
+              email: `${slug}@mail.house.gov`,
+              contactUrl: `https://www.house.gov/representatives#state-${base.stateName.toLowerCase().replace(/\s+/g, '-')}`
+            };
+          });
+
+        if (liveHouse.length > 0) {
+          base.allDelegation.house = liveHouse;
+          base.votingRepresentatives =
+            chamber === 'House' ? liveHouse : [...base.allDelegation.senators, ...liveHouse];
+          base.lookupSource = 'congress.gov-live';
         }
       }
     } catch {
-      // Keep fallback House member entry
+      // Keep built-in state delegation
     }
   }
 
-  return {
-    ...result,
-    lookupSource,
-    queriedAddress: fullQuery || null
-  };
+  return base;
 }
 
 const MIME_TYPES = {
@@ -267,13 +232,16 @@ const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = reqUrl.pathname;
 
-    // API routes
     if (pathname === '/api/health') {
       return sendJson(res, 200, {
         ok: true,
         congressApiConfigured: Boolean(CONGRESS_API_KEY),
         serverTime: new Date().toISOString()
       });
+    }
+
+    if (pathname === '/api/states') {
+      return sendJson(res, 200, { states: US_STATES });
     }
 
     if (pathname === '/api/bills') {
@@ -289,16 +257,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/representatives') {
-      const address = reqUrl.searchParams.get('address') || '';
-      const zip = reqUrl.searchParams.get('zip') || '';
-      if (!zip || zip.replace(/\D/g, '').length < 5) {
-        return sendJson(res, 400, { error: 'Please provide a valid 5-digit U.S. ZIP code.' });
+      const stateCode = reqUrl.searchParams.get('state') || '';
+      const chamber = reqUrl.searchParams.get('chamber') || 'All';
+      if (!stateCode) {
+        return sendJson(res, 400, { error: 'Please select a U.S. state.' });
       }
-      const data = await lookupRepresentatives({ address, zip });
+      const data = await fetchStateRepresentatives(stateCode, chamber);
+      if (!data) {
+        return sendJson(res, 404, { error: `Unknown state code: ${stateCode}` });
+      }
       return sendJson(res, 200, data);
     }
 
-    // Static files from public/
     const safePath = pathname === '/' ? '/index.html' : pathname;
     const filePath = path.normalize(path.join(PUBLIC_DIR, safePath));
     if (!filePath.startsWith(PUBLIC_DIR)) {

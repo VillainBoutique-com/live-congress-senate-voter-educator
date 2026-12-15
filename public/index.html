@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live Congress &amp; Senate Voter Educator</title>
+  <title>Live Congress &amp; Senate Voting Tracker</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,8 +12,8 @@
       <div class="brand">
         <div class="brand-badge" aria-hidden="true">US</div>
         <div>
-          <h1>Live Congress &amp; Senate Voter Educator</h1>
-          <p class="brand-sub">Non-partisan vote countdowns, neutral bill briefs, primary sources &amp; constituent contact</p>
+          <h1>Live Congress &amp; Senate Voting Tracker</h1>
+          <p class="brand-sub">Live floor vote countdowns, plain-English vote education &amp; streamlined representative email</p>
         </div>
       </div>
 
@@ -23,7 +23,7 @@
           <span>Syncing schedule…</span>
         </div>
         <button type="button" class="location-pill" id="openLocationBtn">
-          <span id="savedLocationLabel">Set Your Address / ZIP</span>
+          <span id="savedStateLabel">Select Your State</span>
         </button>
       </div>
     </div>
@@ -32,10 +32,10 @@
   <main class="container">
     <section class="hero-strip">
       <div class="hero-copy">
-        <h2>Know what Congress is voting on <em>before</em> the roll is called.</h2>
+        <h2>Track upcoming House &amp; Senate votes—and email your representatives in seconds.</h2>
         <p>
-          Every bill below includes a live floor countdown, a plain-English neutral summary, direct links to the official
-          legislative text, related short courses for real-world context, and a quick way to message your own representative.
+          Every bill includes a live countdown to the floor vote, a neutral plain-English breakdown, official source
+          documents, concise vote education guides, and a streamlined email composer with the bill pre-filled in the subject.
         </p>
       </div>
       <div class="stats-grid">
@@ -65,7 +65,7 @@
         <input
           type="search"
           id="searchInput"
-          placeholder="Search bill number, title, topic, or provision…"
+          placeholder="Search bill number, vote name, topic, or provision…"
           aria-label="Search bills"
         />
       </div>
@@ -79,8 +79,8 @@
 
     <section class="courses-directory">
       <div class="section-heading">
-        <h3>Voter Education Short Courses &amp; Primary Sources</h3>
-        <p>No party line. Concise 5–10 minute primers grounded in statutes, CBO reports, and official public records.</p>
+        <h3>Vote Education Guides &amp; Official Reference Material</h3>
+        <p>Concise, non-partisan backgrounders explaining how these bills work, grounded in official U.S. statutes and CBO reports.</p>
       </div>
       <div id="coursesGrid" class="courses-grid"></div>
     </section>
@@ -89,106 +89,119 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p>
-        <strong>Non-Partisan Civic Education:</strong> Bill metadata and primary documents reference official U.S. government
-        sources (Congress.gov, GovInfo.gov, CBO.gov, and the U.S. Census Geocoder). This platform does not endorse or oppose
-        legislation or candidates.
+        <strong>Non-Partisan Congressional Vote Tracker:</strong> Bill metadata and primary documents reference official U.S.
+        government sources (Congress.gov, GovInfo.gov, CBO.gov). This platform does not endorse or oppose legislation or candidates.
       </p>
       <p class="footer-meta" id="lastUpdatedMeta">Last updated: —</p>
     </div>
   </footer>
 
-  <!-- Representative Contact Modal -->
+  <!-- Representative Email Modal -->
   <div class="modal-backdrop hidden" id="contactModal" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle">
     <div class="modal-card modal-wide">
       <div class="modal-header">
         <div>
           <span class="eyebrow" id="contactBillBadge">BILL</span>
-          <h3 id="contactModalTitle">Would you like to share your opinion on this subject?</h3>
+          <h3 id="contactModalTitle">Contact Your Representative About This Bill</h3>
         </div>
         <button type="button" class="icon-close" data-close-modal="contactModal" aria-label="Close">✕</button>
       </div>
 
       <div class="modal-body">
-        <!-- Step 1: Address Lookup -->
+        <!-- Step 1: State Dropdown -->
         <div class="modal-section">
           <div class="step-heading">
             <span class="step-num">1</span>
             <div>
-              <h4>Where do you live?</h4>
-              <p class="muted">Saved locally in your browser so you only enter it once. Street address ensures accuracy when a ZIP spans two districts.</p>
+              <h4>Select Your State</h4>
+              <p class="muted">Choose your state to see your representatives who are voting on this bill.</p>
             </div>
           </div>
 
-          <form id="locationForm" class="location-form">
+          <div class="state-picker-row">
             <div class="field">
-              <label for="streetInput">Street Address (recommended)</label>
-              <input type="text" id="streetInput" placeholder="e.g., 1600 Pennsylvania Ave NW" autocomplete="street-address" />
+              <label for="stateSelect">State</label>
+              <select id="stateSelect">
+                <option value="">— Choose your state —</option>
+              </select>
             </div>
-            <div class="field field-zip">
-              <label for="zipInput">ZIP Code *</label>
-              <input type="text" id="zipInput" placeholder="e.g., 20500" maxlength="10" required autocomplete="postal-code" />
+            <div class="field hidden" id="repFilterWrap">
+              <label for="repFilterInput">Filter by District or Name (optional)</label>
+              <input type="search" id="repFilterInput" placeholder="e.g., District 4 or name…" />
             </div>
-            <button type="submit" class="btn btn-primary" id="findRepsBtn">Find My Representatives</button>
-          </form>
+          </div>
           <p class="form-feedback hidden" id="locationFeedback"></p>
         </div>
 
-        <!-- Step 2: Pick Representative -->
+        <!-- Step 2: Select One or All Representatives (CC) -->
         <div class="modal-section hidden" id="repsSection">
-          <div class="step-heading">
-            <span class="step-num">2</span>
-            <div>
-              <h4>Choose which representative you want to contact</h4>
-              <p class="muted" id="repsChamberHint">Select your U.S. House Representative or either of your U.S. Senators.</p>
+          <div class="step-heading step-heading-between">
+            <div class="step-heading-left">
+              <span class="step-num">2</span>
+              <div>
+                <h4 id="repsSectionTitle">Select who you want to email</h4>
+                <p class="muted" id="repsChamberHint">Choose one representative, or select multiple / all to CC them on the same email.</p>
+              </div>
+            </div>
+            <div class="select-all-controls">
+              <button type="button" class="btn btn-secondary btn-sm" id="selectAllRepsBtn">Select All (CC)</button>
+              <button type="button" class="btn btn-outline btn-sm" id="clearRepsBtn">Clear</button>
             </div>
           </div>
           <div id="repsGrid" class="reps-grid"></div>
         </div>
 
-        <!-- Step 3: Compose Message -->
+        <!-- Step 3: Streamlined Email Composer -->
         <div class="modal-section hidden" id="composeSection">
           <div class="step-heading">
             <span class="step-num">3</span>
             <div>
-              <h4>Write your message in your own words</h4>
-              <p class="muted">The bill number and title are pre-filled in the subject line. Your message stays completely yours.</p>
+              <h4>Write Your Message &amp; Send</h4>
+              <p class="muted">The specific vote/bill name is automatically filled in the Subject field. Additional selected representatives are CC’d.</p>
             </div>
           </div>
 
           <div class="compose-box">
-            <div class="compose-meta">
-              <span><strong>To:</strong> <span id="selectedRepDisplay">—</span></span>
-              <span id="selectedRepPhoneDisplay"></span>
+            <div class="email-headers-preview">
+              <div class="email-header-line">
+                <span class="email-header-label">To:</span>
+                <span id="emailToPreview" class="email-header-val">Select at least one representative above</span>
+              </div>
+              <div class="email-header-line hidden" id="emailCcRow">
+                <span class="email-header-label">CC:</span>
+                <span id="emailCcPreview" class="email-header-val"></span>
+              </div>
             </div>
 
             <div class="field">
-              <label for="messageSubject">Subject Line (Auto-filled with this bill)</label>
+              <label for="messageSubject">Subject (Auto-filled with this vote)</label>
               <input type="text" id="messageSubject" />
             </div>
 
             <div class="field">
-              <label for="messageBody">Your Opinion / Message</label>
+              <label for="messageBody">Your Message</label>
               <textarea
                 id="messageBody"
                 rows="6"
-                placeholder="Share your perspective as a constituent on this bill—what matters to you, your family, or your community..."
+                placeholder="Write whatever you want to share with your representative(s) about this vote..."
               ></textarea>
             </div>
 
             <div class="compose-actions">
-              <button type="button" class="btn btn-primary" id="copyAndOpenBtn">
-                Copy Subject &amp; Message &amp; Open Official Contact Form
+              <a href="#" class="btn btn-primary" id="openMailtoBtn">
+                Open Email Draft (To / CC / Subject Pre-filled)
+              </a>
+              <button type="button" class="btn btn-secondary" id="copyFullEmailBtn">
+                Copy Full Email
               </button>
-              <button type="button" class="btn btn-secondary" id="copyOnlyBtn">
-                Copy Text Only
-              </button>
-              <a href="#" class="btn btn-outline" id="callRepBtn">Call Office</a>
             </div>
 
+            <div class="official-forms-row" id="officialFormsRow"></div>
+
             <p class="delivery-note">
-              <strong>Why an official contact form?</strong> Members of Congress require constituent verification through
-              their official congressional forms to prevent spam. Clicking above copies your formatted subject &amp; message
-              so you can paste it straight in. (Ready for direct in-app delivery via the Communicating With Congress API in Phase 2.)
+              <strong>Tip:</strong> Clicking <em>Open Email Draft</em> launches your email app with To, CC, Subject, and Body
+              pre-filled. Because some Congressional offices also require their web contact form for district verification,
+              direct links to each selected representative’s official form are included above.
             </p>
             <p class="copy-toast hidden" id="copyToast"></p>
           </div>
@@ -197,13 +210,13 @@
     </div>
   </div>
 
-  <!-- Short Course Reader Modal -->
+  <!-- Vote Education Guide Modal -->
   <div class="modal-backdrop hidden" id="courseModal" role="dialog" aria-modal="true" aria-labelledby="courseModalTitle">
     <div class="modal-card modal-wide">
       <div class="modal-header">
         <div>
-          <span class="eyebrow" id="courseModalTopic">SHORT COURSE</span>
-          <h3 id="courseModalTitle">Course Title</h3>
+          <span class="eyebrow" id="courseModalTopic">VOTE EDUCATION GUIDE</span>
+          <h3 id="courseModalTitle">Guide Title</h3>
         </div>
         <button type="button" class="icon-close" data-close-modal="courseModal" aria-label="Close">✕</button>
       </div>

@@ -756,30 +756,64 @@ body {
 }
 
 .field input,
-.field textarea {
+.field textarea,
+.field select {
   padding: 9px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   font: inherit;
   font-size: 0.9rem;
+  background: #fff;
+}
+
+.state-picker-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.step-heading-between {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.step-heading-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.select-all-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.8rem;
 }
 
 .reps-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 10px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .rep-card {
   border: 2px solid var(--border);
   border-radius: 10px;
-  padding: 12px;
+  padding: 11px 12px;
   background: #fff;
   cursor: pointer;
   text-align: left;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: flex-start;
+  gap: 10px;
 }
 
 .rep-card:hover {
@@ -789,6 +823,61 @@ body {
 .rep-card.selected {
   border-color: var(--accent);
   background: #eff6ff;
+}
+
+.rep-checkbox {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.rep-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.email-headers-preview {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.email-header-line {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.email-header-label {
+  font-weight: 700;
+  color: var(--navy);
+  min-width: 28px;
+}
+
+.email-header-val {
+  color: #334155;
+  word-break: break-word;
+}
+
+.official-forms-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn.disabled {
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 .rep-voting-tag {

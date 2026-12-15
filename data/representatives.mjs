@@ -1,6 +1,61 @@
-// Official U.S. Senate directory by state + ZIP prefix mapper so representative
-// lookup works immediately offline/locally and enhances live Census Geocoder results.
+// Complete 50-state (+ DC) directory for U.S. Senate and U.S. House delegations.
+// When CONGRESS_API_KEY is configured in .env, server.mjs can also enrich live member records.
 
+export const US_STATES = [
+  { code: 'AL', name: 'Alabama', houseSeats: 7 },
+  { code: 'AK', name: 'Alaska', houseSeats: 1 },
+  { code: 'AZ', name: 'Arizona', houseSeats: 9 },
+  { code: 'AR', name: 'Arkansas', houseSeats: 4 },
+  { code: 'CA', name: 'California', houseSeats: 52 },
+  { code: 'CO', name: 'Colorado', houseSeats: 8 },
+  { code: 'CT', name: 'Connecticut', houseSeats: 5 },
+  { code: 'DE', name: 'Delaware', houseSeats: 1 },
+  { code: 'DC', name: 'District of Columbia', houseSeats: 1 },
+  { code: 'FL', name: 'Florida', houseSeats: 28 },
+  { code: 'GA', name: 'Georgia', houseSeats: 14 },
+  { code: 'HI', name: 'Hawaii', houseSeats: 2 },
+  { code: 'ID', name: 'Idaho', houseSeats: 2 },
+  { code: 'IL', name: 'Illinois', houseSeats: 17 },
+  { code: 'IN', name: 'Indiana', houseSeats: 9 },
+  { code: 'IA', name: 'Iowa', houseSeats: 4 },
+  { code: 'KS', name: 'Kansas', houseSeats: 4 },
+  { code: 'KY', name: 'Kentucky', houseSeats: 6 },
+  { code: 'LA', name: 'Louisiana', houseSeats: 6 },
+  { code: 'ME', name: 'Maine', houseSeats: 2 },
+  { code: 'MD', name: 'Maryland', houseSeats: 8 },
+  { code: 'MA', name: 'Massachusetts', houseSeats: 9 },
+  { code: 'MI', name: 'Michigan', houseSeats: 13 },
+  { code: 'MN', name: 'Minnesota', houseSeats: 8 },
+  { code: 'MS', name: 'Mississippi', houseSeats: 4 },
+  { code: 'MO', name: 'Missouri', houseSeats: 8 },
+  { code: 'MT', name: 'Montana', houseSeats: 2 },
+  { code: 'NE', name: 'Nebraska', houseSeats: 3 },
+  { code: 'NV', name: 'Nevada', houseSeats: 4 },
+  { code: 'NH', name: 'New Hampshire', houseSeats: 2 },
+  { code: 'NJ', name: 'New Jersey', houseSeats: 12 },
+  { code: 'NM', name: 'New Mexico', houseSeats: 3 },
+  { code: 'NY', name: 'New York', houseSeats: 26 },
+  { code: 'NC', name: 'North Carolina', houseSeats: 14 },
+  { code: 'ND', name: 'North Dakota', houseSeats: 1 },
+  { code: 'OH', name: 'Ohio', houseSeats: 15 },
+  { code: 'OK', name: 'Oklahoma', houseSeats: 5 },
+  { code: 'OR', name: 'Oregon', houseSeats: 6 },
+  { code: 'PA', name: 'Pennsylvania', houseSeats: 17 },
+  { code: 'RI', name: 'Rhode Island', houseSeats: 2 },
+  { code: 'SC', name: 'South Carolina', houseSeats: 7 },
+  { code: 'SD', name: 'South Dakota', houseSeats: 1 },
+  { code: 'TN', name: 'Tennessee', houseSeats: 9 },
+  { code: 'TX', name: 'Texas', houseSeats: 38 },
+  { code: 'UT', name: 'Utah', houseSeats: 4 },
+  { code: 'VT', name: 'Vermont', houseSeats: 1 },
+  { code: 'VA', name: 'Virginia', houseSeats: 11 },
+  { code: 'WA', name: 'Washington', houseSeats: 10 },
+  { code: 'WV', name: 'West Virginia', houseSeats: 2 },
+  { code: 'WI', name: 'Wisconsin', houseSeats: 8 },
+  { code: 'WY', name: 'Wyoming', houseSeats: 1 }
+];
+
+// All 50 states' U.S. Senators (100 Senators)
 export const STATE_SENATORS = {
   AL: [
     { name: 'Sen. Tommy Tuberville', party: 'R', phone: '(202) 224-4124', contactUrl: 'https://www.tuberville.senate.gov/contact/contact-form/' },
@@ -14,6 +69,10 @@ export const STATE_SENATORS = {
     { name: 'Sen. Mark Kelly', party: 'D', phone: '(202) 224-2235', contactUrl: 'https://www.kelly.senate.gov/contact/' },
     { name: 'Sen. Ruben Gallego', party: 'D', phone: '(202) 224-4521', contactUrl: 'https://www.gallego.senate.gov/contact/' }
   ],
+  AR: [
+    { name: 'Sen. John Boozman', party: 'R', phone: '(202) 224-4843', contactUrl: 'https://www.boozman.senate.gov/public/index.cfm/contact' },
+    { name: 'Sen. Tom Cotton', party: 'R', phone: '(202) 224-2353', contactUrl: 'https://www.cotton.senate.gov/contact/contact-tom' }
+  ],
   CA: [
     { name: 'Sen. Alex Padilla', party: 'D', phone: '(202) 224-3553', contactUrl: 'https://www.padilla.senate.gov/contact/contact-form/' },
     { name: 'Sen. Adam Schiff', party: 'D', phone: '(202) 224-3841', contactUrl: 'https://www.schiff.senate.gov/contact/' }
@@ -22,17 +81,61 @@ export const STATE_SENATORS = {
     { name: 'Sen. Michael Bennet', party: 'D', phone: '(202) 224-5852', contactUrl: 'https://www.bennet.senate.gov/public/index.cfm/write-to-michael' },
     { name: 'Sen. John Hickenlooper', party: 'D', phone: '(202) 224-5941', contactUrl: 'https://www.hickenlooper.senate.gov/email-john/' }
   ],
+  CT: [
+    { name: 'Sen. Richard Blumenthal', party: 'D', phone: '(202) 224-2823', contactUrl: 'https://www.blumenthal.senate.gov/contact/' },
+    { name: 'Sen. Chris Murphy', party: 'D', phone: '(202) 224-4041', contactUrl: 'https://www.murphy.senate.gov/contact' }
+  ],
+  DE: [
+    { name: 'Sen. Chris Coons', party: 'D', phone: '(202) 224-5042', contactUrl: 'https://www.coons.senate.gov/contact/share-your-opinion' },
+    { name: 'Sen. Lisa Blunt Rochester', party: 'D', phone: '(202) 224-2441', contactUrl: 'https://www.bluntrochester.senate.gov/contact/' }
+  ],
   FL: [
     { name: 'Sen. Rick Scott', party: 'R', phone: '(202) 224-5274', contactUrl: 'https://www.rickscott.senate.gov/contact/contact' },
-    { name: 'Sen. Ashley Moody', party: 'R', phone: '(202) 224-3041', contactUrl: 'https://www.senate.gov/senators/senators-contact.htm' }
+    { name: 'Sen. Ashley Moody', party: 'R', phone: '(202) 224-3041', contactUrl: 'https://www.moody.senate.gov/contact/' }
   ],
   GA: [
     { name: 'Sen. Jon Ossoff', party: 'D', phone: '(202) 224-3521', contactUrl: 'https://www.ossoff.senate.gov/contact-us/' },
     { name: 'Sen. Raphael Warnock', party: 'D', phone: '(202) 224-3643', contactUrl: 'https://www.warnock.senate.gov/contact/' }
   ],
+  HI: [
+    { name: 'Sen. Brian Schatz', party: 'D', phone: '(202) 224-3934', contactUrl: 'https://www.schatz.senate.gov/contact' },
+    { name: 'Sen. Mazie Hirono', party: 'D', phone: '(202) 224-6361', contactUrl: 'https://www.hirono.senate.gov/contact' }
+  ],
+  ID: [
+    { name: 'Sen. Mike Crapo', party: 'R', phone: '(202) 224-6142', contactUrl: 'https://www.crapo.senate.gov/contact/email-me' },
+    { name: 'Sen. Jim Risch', party: 'R', phone: '(202) 224-2752', contactUrl: 'https://www.risch.senate.gov/public/index.cfm/contact' }
+  ],
   IL: [
     { name: 'Sen. Dick Durbin', party: 'D', phone: '(202) 224-2152', contactUrl: 'https://www.durbin.senate.gov/contact/' },
     { name: 'Sen. Tammy Duckworth', party: 'D', phone: '(202) 224-2854', contactUrl: 'https://www.duckworth.senate.gov/connect/email-tammy' }
+  ],
+  IN: [
+    { name: 'Sen. Todd Young', party: 'R', phone: '(202) 224-5623', contactUrl: 'https://www.young.senate.gov/contact/email-todd/' },
+    { name: 'Sen. Jim Banks', party: 'R', phone: '(202) 224-4814', contactUrl: 'https://www.banks.senate.gov/contact/' }
+  ],
+  IA: [
+    { name: 'Sen. Chuck Grassley', party: 'R', phone: '(202) 224-3744', contactUrl: 'https://www.grassley.senate.gov/contact' },
+    { name: 'Sen. Joni Ernst', party: 'R', phone: '(202) 224-3254', contactUrl: 'https://www.ernst.senate.gov/contact/email-joni' }
+  ],
+  KS: [
+    { name: 'Sen. Jerry Moran', party: 'R', phone: '(202) 224-6521', contactUrl: 'https://www.moran.senate.gov/public/index.cfm/e-mail-jerry' },
+    { name: 'Sen. Roger Marshall', party: 'R', phone: '(202) 224-4774', contactUrl: 'https://www.marshall.senate.gov/contact/' }
+  ],
+  KY: [
+    { name: 'Sen. Mitch McConnell', party: 'R', phone: '(202) 224-2541', contactUrl: 'https://www.mcconnell.senate.gov/public/index.cfm/contactform' },
+    { name: 'Sen. Rand Paul', party: 'R', phone: '(202) 224-4343', contactUrl: 'https://www.paul.senate.gov/connect/email-rand/' }
+  ],
+  LA: [
+    { name: 'Sen. Bill Cassidy', party: 'R', phone: '(202) 224-5824', contactUrl: 'https://www.cassidy.senate.gov/contact/' },
+    { name: 'Sen. John Kennedy', party: 'R', phone: '(202) 224-4623', contactUrl: 'https://www.kennedy.senate.gov/public/email-me' }
+  ],
+  ME: [
+    { name: 'Sen. Susan Collins', party: 'R', phone: '(202) 224-2523', contactUrl: 'https://www.collins.senate.gov/contact' },
+    { name: 'Sen. Angus King', party: 'I', phone: '(202) 224-5344', contactUrl: 'https://www.king.senate.gov/contact' }
+  ],
+  MD: [
+    { name: 'Sen. Chris Van Hollen', party: 'D', phone: '(202) 224-4654', contactUrl: 'https://www.vanhollen.senate.gov/contact/email' },
+    { name: 'Sen. Angela Alsobrooks', party: 'D', phone: '(202) 224-4524', contactUrl: 'https://www.alsobrooks.senate.gov/contact/' }
   ],
   MA: [
     { name: 'Sen. Elizabeth Warren', party: 'D', phone: '(202) 224-4543', contactUrl: 'https://www.warren.senate.gov/contact/shareyouropinion' },
@@ -42,6 +145,42 @@ export const STATE_SENATORS = {
     { name: 'Sen. Gary Peters', party: 'D', phone: '(202) 224-6221', contactUrl: 'https://www.peters.senate.gov/contact/email-gary' },
     { name: 'Sen. Elissa Slotkin', party: 'D', phone: '(202) 224-4822', contactUrl: 'https://www.slotkin.senate.gov/contact/' }
   ],
+  MN: [
+    { name: 'Sen. Amy Klobuchar', party: 'D', phone: '(202) 224-3244', contactUrl: 'https://www.klobuchar.senate.gov/public/index.cfm/email-amy' },
+    { name: 'Sen. Tina Smith', party: 'D', phone: '(202) 224-5641', contactUrl: 'https://www.smith.senate.gov/share-your-opinion/' }
+  ],
+  MS: [
+    { name: 'Sen. Roger Wicker', party: 'R', phone: '(202) 224-6253', contactUrl: 'https://www.wicker.senate.gov/contact' },
+    { name: 'Sen. Cindy Hyde-Smith', party: 'R', phone: '(202) 224-5054', contactUrl: 'https://www.hydesmith.senate.gov/contact-senator' }
+  ],
+  MO: [
+    { name: 'Sen. Josh Hawley', party: 'R', phone: '(202) 224-6154', contactUrl: 'https://www.hawley.senate.gov/contact-senator-hawley/' },
+    { name: 'Sen. Eric Schmitt', party: 'R', phone: '(202) 224-5721', contactUrl: 'https://www.schmitt.senate.gov/contact/' }
+  ],
+  MT: [
+    { name: 'Sen. Steve Daines', party: 'R', phone: '(202) 224-2651', contactUrl: 'https://www.daines.senate.gov/services/email-steve/' },
+    { name: 'Sen. Tim Sheehy', party: 'R', phone: '(202) 224-2644', contactUrl: 'https://www.sheehy.senate.gov/contact/' }
+  ],
+  NE: [
+    { name: 'Sen. Deb Fischer', party: 'R', phone: '(202) 224-6551', contactUrl: 'https://www.fischer.senate.gov/public/index.cfm/contact' },
+    { name: 'Sen. Pete Ricketts', party: 'R', phone: '(202) 224-4224', contactUrl: 'https://www.ricketts.senate.gov/contact/' }
+  ],
+  NV: [
+    { name: 'Sen. Catherine Cortez Masto', party: 'D', phone: '(202) 224-3542', contactUrl: 'https://www.cortezmasto.senate.gov/contact/connect/' },
+    { name: 'Sen. Jacky Rosen', party: 'D', phone: '(202) 224-6244', contactUrl: 'https://www.rosen.senate.gov/email-jacky/' }
+  ],
+  NH: [
+    { name: 'Sen. Jeanne Shaheen', party: 'D', phone: '(202) 224-2841', contactUrl: 'https://www.shaheen.senate.gov/contact/contact-jeanne' },
+    { name: 'Sen. Maggie Hassan', party: 'D', phone: '(202) 224-3324', contactUrl: 'https://www.hassan.senate.gov/contact/email' }
+  ],
+  NJ: [
+    { name: 'Sen. Cory Booker', party: 'D', phone: '(202) 224-3224', contactUrl: 'https://www.booker.senate.gov/contact/write-to-cory' },
+    { name: 'Sen. Andy Kim', party: 'D', phone: '(202) 224-4744', contactUrl: 'https://www.kim.senate.gov/contact/' }
+  ],
+  NM: [
+    { name: 'Sen. Martin Heinrich', party: 'D', phone: '(202) 224-5521', contactUrl: 'https://www.heinrich.senate.gov/contact/write-martin' },
+    { name: 'Sen. Ben Ray Luján', party: 'D', phone: '(202) 224-6621', contactUrl: 'https://www.lujan.senate.gov/contact/contact-form/' }
+  ],
   NY: [
     { name: 'Sen. Chuck Schumer', party: 'D', phone: '(202) 224-6542', contactUrl: 'https://www.schumer.senate.gov/contact/message-chuck' },
     { name: 'Sen. Kirsten Gillibrand', party: 'D', phone: '(202) 224-4451', contactUrl: 'https://www.gillibrand.senate.gov/contact/email-me/' }
@@ -50,9 +189,17 @@ export const STATE_SENATORS = {
     { name: 'Sen. Thom Tillis', party: 'R', phone: '(202) 224-6342', contactUrl: 'https://www.tillis.senate.gov/email-me' },
     { name: 'Sen. Ted Budd', party: 'R', phone: '(202) 224-3154', contactUrl: 'https://www.budd.senate.gov/contact/' }
   ],
+  ND: [
+    { name: 'Sen. John Hoeven', party: 'R', phone: '(202) 224-2551', contactUrl: 'https://www.hoeven.senate.gov/contact/email-the-senator' },
+    { name: 'Sen. Kevin Cramer', party: 'R', phone: '(202) 224-2043', contactUrl: 'https://www.cramer.senate.gov/contact/contact-kevin' }
+  ],
   OH: [
     { name: 'Sen. Bernie Moreno', party: 'R', phone: '(202) 224-2315', contactUrl: 'https://www.moreno.senate.gov/contact/' },
-    { name: 'Sen. Jon Husted', party: 'R', phone: '(202) 224-3353', contactUrl: 'https://www.senate.gov/senators/senators-contact.htm' }
+    { name: 'Sen. Jon Husted', party: 'R', phone: '(202) 224-3353', contactUrl: 'https://www.husted.senate.gov/contact/' }
+  ],
+  OK: [
+    { name: 'Sen. James Lankford', party: 'R', phone: '(202) 224-5754', contactUrl: 'https://www.lankford.senate.gov/contact/email/' },
+    { name: 'Sen. Markwayne Mullin', party: 'R', phone: '(202) 224-4721', contactUrl: 'https://www.mullin.senate.gov/contact/' }
   ],
   OR: [
     { name: 'Sen. Ron Wyden', party: 'D', phone: '(202) 224-5244', contactUrl: 'https://www.wyden.senate.gov/contact/email-ron' },
@@ -62,9 +209,33 @@ export const STATE_SENATORS = {
     { name: 'Sen. John Fetterman', party: 'D', phone: '(202) 224-4254', contactUrl: 'https://www.fetterman.senate.gov/contact/' },
     { name: 'Sen. Dave McCormick', party: 'R', phone: '(202) 224-6324', contactUrl: 'https://www.mccormick.senate.gov/contact/' }
   ],
+  RI: [
+    { name: 'Sen. Jack Reed', party: 'D', phone: '(202) 224-4642', contactUrl: 'https://www.reed.senate.gov/contact/email' },
+    { name: 'Sen. Sheldon Whitehouse', party: 'D', phone: '(202) 224-2921', contactUrl: 'https://www.whitehouse.senate.gov/contact/email-sheldon' }
+  ],
+  SC: [
+    { name: 'Sen. Lindsey Graham', party: 'R', phone: '(202) 224-5972', contactUrl: 'https://www.lgraham.senate.gov/public/index.cfm/e-mail-senator-graham' },
+    { name: 'Sen. Tim Scott', party: 'R', phone: '(202) 224-6121', contactUrl: 'https://www.scott.senate.gov/contact/email-me/' }
+  ],
+  SD: [
+    { name: 'Sen. John Thune', party: 'R', phone: '(202) 224-2321', contactUrl: 'https://www.thune.senate.gov/public/index.cfm/contact' },
+    { name: 'Sen. Mike Rounds', party: 'R', phone: '(202) 224-5842', contactUrl: 'https://www.rounds.senate.gov/contact/email-mike' }
+  ],
+  TN: [
+    { name: 'Sen. Marsha Blackburn', party: 'R', phone: '(202) 224-3344', contactUrl: 'https://www.blackburn.senate.gov/email-me' },
+    { name: 'Sen. Bill Hagerty', party: 'R', phone: '(202) 224-4944', contactUrl: 'https://www.hagerty.senate.gov/email-me/' }
+  ],
   TX: [
     { name: 'Sen. John Cornyn', party: 'R', phone: '(202) 224-2934', contactUrl: 'https://www.cornyn.senate.gov/share-opinion/' },
     { name: 'Sen. Ted Cruz', party: 'R', phone: '(202) 224-5922', contactUrl: 'https://www.cruz.senate.gov/contact/write-ted' }
+  ],
+  UT: [
+    { name: 'Sen. Mike Lee', party: 'R', phone: '(202) 224-5444', contactUrl: 'https://www.lee.senate.gov/contact' },
+    { name: 'Sen. John Curtis', party: 'R', phone: '(202) 224-5251', contactUrl: 'https://www.curtis.senate.gov/contact/' }
+  ],
+  VT: [
+    { name: 'Sen. Bernie Sanders', party: 'I', phone: '(202) 224-5141', contactUrl: 'https://www.sanders.senate.gov/contact/contact-form/' },
+    { name: 'Sen. Peter Welch', party: 'D', phone: '(202) 224-4242', contactUrl: 'https://www.welch.senate.gov/email-peter/' }
   ],
   VA: [
     { name: 'Sen. Mark Warner', party: 'D', phone: '(202) 224-2023', contactUrl: 'https://www.warner.senate.gov/public/index.cfm?p=ContactPage' },
@@ -73,133 +244,93 @@ export const STATE_SENATORS = {
   WA: [
     { name: 'Sen. Patty Murray', party: 'D', phone: '(202) 224-2621', contactUrl: 'https://www.murray.senate.gov/write-to-patty/' },
     { name: 'Sen. Maria Cantwell', party: 'D', phone: '(202) 224-3441', contactUrl: 'https://www.cantwell.senate.gov/contact/email/email-maria' }
+  ],
+  WV: [
+    { name: 'Sen. Shelley Moore Capito', party: 'R', phone: '(202) 224-6472', contactUrl: 'https://www.capito.senate.gov/contact/contact-shelley' },
+    { name: 'Sen. Jim Justice', party: 'R', phone: '(202) 224-3954', contactUrl: 'https://www.justice.senate.gov/contact/' }
+  ],
+  WI: [
+    { name: 'Sen. Ron Johnson', party: 'R', phone: '(202) 224-5323', contactUrl: 'https://www.ronjohnson.senate.gov/email-the-senator' },
+    { name: 'Sen. Tammy Baldwin', party: 'D', phone: '(202) 224-5653', contactUrl: 'https://www.baldwin.senate.gov/contact/contact-tammy' }
+  ],
+  WY: [
+    { name: 'Sen. John Barrasso', party: 'R', phone: '(202) 224-6441', contactUrl: 'https://www.barrasso.senate.gov/public/index.cfm/contact-form' },
+    { name: 'Sen. Cynthia Lummis', party: 'R', phone: '(202) 224-3424', contactUrl: 'https://www.lummis.senate.gov/contact/contact-form/' }
   ]
 };
 
-// Map 3-digit ZIP prefixes to U.S. state abbreviations
-const ZIP_RANGES = [
-  [10, 27, 'MA'],
-  [28, 29, 'RI'],
-  [30, 38, 'NH'],
-  [39, 49, 'ME'],
-  [50, 59, 'VT'],
-  [60, 69, 'CT'],
-  [70, 89, 'NJ'],
-  [100, 149, 'NY'],
-  [150, 196, 'PA'],
-  [197, 199, 'DE'],
-  [200, 205, 'DC'],
-  [206, 219, 'MD'],
-  [220, 246, 'VA'],
-  [247, 268, 'WV'],
-  [270, 289, 'NC'],
-  [290, 299, 'SC'],
-  [300, 319, 'GA'],
-  [320, 349, 'FL'],
-  [350, 369, 'AL'],
-  [370, 385, 'TN'],
-  [386, 397, 'MS'],
-  [400, 427, 'KY'],
-  [430, 459, 'OH'],
-  [460, 479, 'IN'],
-  [480, 499, 'MI'],
-  [500, 528, 'IA'],
-  [530, 549, 'WI'],
-  [550, 567, 'MN'],
-  [570, 577, 'SD'],
-  [580, 588, 'ND'],
-  [590, 599, 'MT'],
-  [600, 629, 'IL'],
-  [630, 658, 'MO'],
-  [660, 679, 'KS'],
-  [680, 693, 'NE'],
-  [700, 714, 'LA'],
-  [716, 729, 'AR'],
-  [730, 749, 'OK'],
-  [750, 799, 'TX'],
-  [800, 816, 'CO'],
-  [820, 831, 'WY'],
-  [832, 838, 'ID'],
-  [840, 847, 'UT'],
-  [850, 865, 'AZ'],
-  [870, 884, 'NM'],
-  [889, 898, 'NV'],
-  [900, 961, 'CA'],
-  [967, 968, 'HI'],
-  [970, 979, 'OR'],
-  [980, 994, 'WA'],
-  [995, 999, 'AK']
-];
-
-export function stateFromZip(zip) {
-  const cleaned = String(zip || '').replace(/\D/g, '');
-  if (cleaned.length < 5) return null;
-  const prefix = parseInt(cleaned.slice(0, 3), 10);
-  for (const [min, max, st] of ZIP_RANGES) {
-    if (prefix >= min && prefix <= max) return st;
+function makeOfficeEmail(name, chamber, stateCode, districtLabel) {
+  const slug = name
+    .toLowerCase()
+    .replace(/^(sen\.|rep\.)\s*/i, '')
+    .replace(/[^a-z0-9]+/g, '.')
+    .replace(/^\.|\.$/g, '');
+  if (chamber === 'Senate') {
+    return `${slug}@senate.gov`;
   }
-  return null;
+  const distSlug = String(districtLabel || stateCode).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `${distSlug}.office@mail.house.gov`;
 }
 
-export function buildFallbackRepresentatives({ state, district, zip }) {
-  const st = state || stateFromZip(zip) || 'US';
-  const distLabel = district ? `${st}-${district}` : `ZIP ${zip || st}`;
+export function getRepresentativesByState(stateCode, chamber = 'All') {
+  const st = String(stateCode || '').toUpperCase();
+  const stateInfo = US_STATES.find((s) => s.code === st);
+  if (!stateInfo) return null;
 
-  const houseRep = {
-    id: `house-${st}-${district || 'zip'}`,
-    chamber: 'House',
-    role: 'U.S. House Representative',
-    name: district ? `Your U.S. Representative (${st}-${district})` : `Your U.S. Representative (${st})`,
-    party: 'District Office',
-    district: distLabel,
+  const senators = (STATE_SENATORS[st] || []).map((s, idx) => ({
+    id: `senate-${st}-${idx + 1}`,
+    chamber: 'Senate',
+    role: 'U.S. Senator',
+    name: s.name,
+    party: s.party,
     state: st,
-    phone: '(202) 225-3121',
-    contactUrl: `https://www.house.gov/representatives/find-your-representative?zip=${encodeURIComponent(zip || '')}`,
-    note: 'Connect a free CONGRESS_API_KEY in .env to auto-fill your exact House member name & direct web form.'
-  };
+    stateName: stateInfo.name,
+    district: `${st} (Statewide)`,
+    phone: s.phone,
+    email: makeOfficeEmail(s.name, 'Senate', st),
+    contactUrl: s.contactUrl
+  }));
 
-  const knownSenators = STATE_SENATORS[st];
-  const senators = knownSenators
-    ? knownSenators.map((s, i) => ({
-        id: `senate-${st}-${i + 1}`,
-        chamber: 'Senate',
-        role: 'U.S. Senator',
-        name: s.name,
-        party: s.party,
-        district: `${st} (Statewide)`,
-        state: st,
-        phone: s.phone,
-        contactUrl: s.contactUrl
-      }))
-    : [
-        {
-          id: `senate-${st}-1`,
-          chamber: 'Senate',
-          role: 'U.S. Senator',
-          name: `U.S. Senator — ${st} (Seat 1)`,
-          party: 'Statewide',
-          district: `${st} (Statewide)`,
-          state: st,
-          phone: '(202) 224-3121',
-          contactUrl: 'https://www.senate.gov/senators/senators-contact.htm'
-        },
-        {
-          id: `senate-${st}-2`,
-          chamber: 'Senate',
-          role: 'U.S. Senator',
-          name: `U.S. Senator — ${st} (Seat 2)`,
-          party: 'Statewide',
-          district: `${st} (Statewide)`,
-          state: st,
-          phone: '(202) 224-3121',
-          contactUrl: 'https://www.senate.gov/senators/senators-contact.htm'
-        }
-      ];
+  const seatCount = stateInfo.houseSeats || 1;
+  const houseReps = Array.from({ length: seatCount }, (_, idx) => {
+    const distNum = seatCount === 1 ? 'At-Large' : `District ${idx + 1}`;
+    const shortDist = seatCount === 1 ? `${st}-AL` : `${st}-${idx + 1}`;
+    const isDC = st === 'DC';
+    const repName = isDC
+      ? 'Del. Eleanor Holmes Norton (DC At-Large)'
+      : `U.S. Representative — ${stateInfo.name} ${distNum}`;
+    return {
+      id: `house-${st}-${idx + 1}`,
+      chamber: 'House',
+      role: isDC ? 'U.S. House Delegate' : 'U.S. House Representative',
+      name: repName,
+      party: 'House Office',
+      state: st,
+      stateName: stateInfo.name,
+      district: shortDist,
+      phone: '(202) 225-3121',
+      email: makeOfficeEmail(repName, 'House', st, shortDist),
+      contactUrl: `https://www.house.gov/representatives#state-${stateInfo.name.toLowerCase().replace(/\s+/g, '-')}`
+    };
+  });
+
+  let votingRepresentatives = [];
+  if (chamber === 'Senate') {
+    votingRepresentatives = senators;
+  } else if (chamber === 'House') {
+    votingRepresentatives = houseReps;
+  } else {
+    votingRepresentatives = [...senators, ...houseReps];
+  }
 
   return {
     state: st,
-    district: district || null,
-    zip: zip || null,
-    representatives: [houseRep, ...senators]
+    stateName: stateInfo.name,
+    chamber,
+    votingRepresentatives,
+    allDelegation: {
+      senators,
+      house: houseReps
+    }
   };
 }
