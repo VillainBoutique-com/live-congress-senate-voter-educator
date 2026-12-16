@@ -91,7 +91,24 @@ const argCharCount = document.getElementById('argCharCount');
 const argSourceUrlInput = document.getElementById('argSourceUrlInput');
 const argFormError = document.getElementById('argFormError');
 const argFormSuccess = document.getElementById('argFormSuccess');
+const argDirectEmailBtn = document.getElementById('argDirectEmailBtn');
 let activeArgumentBill = null;
+
+function updateArgDirectEmailLink() {
+  if (!activeArgumentBill || !argDirectEmailBtn) return;
+  const sideLabels = {
+    repYes: 'Republican YES',
+    repNo: 'Republican NO',
+    demYes: 'Democrat YES',
+    demNo: 'Democrat NO'
+  };
+  const label = sideLabels[argSideSelect.value] || 'Official Argument';
+  const subject = `Official Argument: ${activeArgumentBill.billNumber} — ${label}`;
+  const body = `Bill: ${activeArgumentBill.billNumber} (${activeArgumentBill.title})\nPerspective: ${label}\nOffice / Member Name:\nState / District:\n\nOfficial Argument (up to 600 characters):\n`;
+  argDirectEmailBtn.href = `mailto:arguments@knowwhatyourvotingfor.com?subject=${encodeURIComponent(
+    subject
+  )}&body=${encodeURIComponent(body)}`;
+}
 
 const CHAMBER_STREAMS = {
   House: {
@@ -783,6 +800,7 @@ function openArgumentModal(bill) {
   argFormSuccess.classList.add('hidden');
   argumentForm.reset();
   argCharCount.textContent = '0 / 600 characters';
+  updateArgDirectEmailLink();
   argumentModal.classList.remove('hidden');
 }
 
@@ -1174,6 +1192,8 @@ document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     else document.getElementById(id)?.classList.add('hidden');
   });
 });
+
+argSideSelect.addEventListener('change', updateArgDirectEmailLink);
 
 argStatementInput.addEventListener('input', () => {
   argCharCount.textContent = `${argStatementInput.value.length} / 600 characters`;
