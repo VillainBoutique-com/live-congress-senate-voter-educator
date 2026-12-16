@@ -15,6 +15,7 @@ const state = {
 };
 
 const STORAGE_KEY = 'lcv_voter_state_v2';
+const SIGNER_STORAGE_KEY = 'lcv_voter_signer_v1';
 
 // DOM refs
 const spotlightGrid = document.getElementById('spotlightGrid');
@@ -52,8 +53,11 @@ const composeSection = document.getElementById('composeSection');
 const emailToPreview = document.getElementById('emailToPreview');
 const emailCcRow = document.getElementById('emailCcRow');
 const emailCcPreview = document.getElementById('emailCcPreview');
+const senderNameInput = document.getElementById('senderNameInput');
+const senderCountyInput = document.getElementById('senderCountyInput');
 const messageSubject = document.getElementById('messageSubject');
 const messageBody = document.getElementById('messageBody');
+const formattedBodyPreview = document.getElementById('formattedBodyPreview');
 const openMailtoBtn = document.getElementById('openMailtoBtn');
 const copyFullEmailBtn = document.getElementById('copyFullEmailBtn');
 const officialFormsRow = document.getElementById('officialFormsRow');
@@ -869,12 +873,53 @@ function renderRepresentatives() {
   updateEmailPreview();
 }
 
+function loadSavedSigner() {
+  try {
+    const raw = localStorage.getItem(SIGNER_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : { name: '', county: '' };
+  } catch {
+    return { name: '', county: '' };
+  }
+}
+
+function saveSigner() {
+  try {
+    localStorage.setItem(
+      SIGNER_STORAGE_KEY,
+      JSON.stringify({
+        name: senderNameInput.value.trim(),
+        county: senderCountyInput.value.trim()
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function buildFormattedMessageBody() {
+  const name = senderNameInput.value.trim();
+  const county = senderCountyInput.value.trim();
+  const stInfo = state.states.find((s) => s.code === state.selectedStateCode);
+  const stateName = stInfo?.name || state.selectedStateCode || '';
+  const billRef = state.activeBill ? state.activeBill.billNumber : 'this upcoming vote';
+  const rawMessage = messageBody.value.trim() || '[Your message will appear here]';
+
+  const locationParts = [county, stateName].filter(Boolean);
+  const locationText = locationParts.length ? ` from ${locationParts.join(', ')}` : '';
+  const speaker = name || 'A constituent';
+  const introLine = `${speaker}${locationText} says regarding ${billRef}:`;
+  const signParts = [name || 'Constituent', county, state.selectedStateCode].filter(Boolean);
+  const signature = `— ${signParts.join(' • ')}`;
+
+  return `${introLine}\n\n"${rawMessage}"\n\n${signature}`;
+}
+
 function buildMailtoHref(selected) {
   if (!selected.length) return '#';
   const primary = selected[0];
   const ccList = selected.slice(1).map((r) => r.email);
   const subject = messageSubject.value.trim();
-  const body = messageBody.value.trim();
+  const body = buildFormattedMessageBody();
 
   const params = [];
   if (ccList.length) params.push(`cc=${encodeURIComponent(ccList.join(','))}`);
@@ -886,6 +931,7 @@ function buildMailtoHref(selected) {
 
 function updateEmailPreview() {
   const selected = getSelectedReps();
+  formattedBodyPreview.textContent = buildFormattedMessageBody();
 
   if (!selected.length) {
     emailToPreview.textContent = 'Select at least one representative above';
@@ -940,7 +986,7 @@ async function copyFullEmail() {
     ...(ccReps.length ? [`CC: ${ccReps.map((r) => `${r.name} <${r.email}>`).join(', ')}`] : []),
     `Subject: ${messageSubject.value.trim()}`,
     '',
-    messageBody.value.trim() || '[Write your message here]'
+    buildFormattedMessageBody()
   ];
 
   try {
@@ -998,6 +1044,14 @@ clearRepsBtn.addEventListener('click', () => {
   renderRepresentatives();
 });
 
+senderNameInput.addEventListener('input', () => {
+  saveSigner();
+  updateEmailPreview();
+});
+senderCountyInput.addEventListener('input', () => {
+  saveSigner();
+  updateEmailPreview();
+});
 messageSubject.addEventListener('input', updateEmailPreview);
 messageBody.addEventListener('input', updateEmailPreview);
 copyFullEmailBtn.addEventListener('click', copyFullEmail);
@@ -1111,6 +1165,10 @@ async function init() {
       spotlightData.source === 'live-rss+curated'
         ? 'Live Mainstream News & Broadcasts'
         : 'Mainstream News & Broadcasts';
+
+    const savedSigner = loadSavedSigner();
+    senderNameInput.value = savedSigner.name || '';
+    senderCountyInput.value = savedSigner.county || '';
 
     populateStateDropdowns();
     refreshStateSelectors();

@@ -207,6 +207,17 @@
               </div>
             </div>
 
+            <div class="signer-row">
+              <div class="field">
+                <label for="senderNameInput">Your Name / How to Sign It (optional — no wrong answer)</label>
+                <input type="text" id="senderNameInput" placeholder="e.g., Josh, Sarah M., or a local parent" autocomplete="name" />
+              </div>
+              <div class="field">
+                <label for="senderCountyInput">County or City (optional)</label>
+                <input type="text" id="senderCountyInput" placeholder="e.g., Travis County or Austin" />
+              </div>
+            </div>
+
             <div class="field">
               <label for="messageSubject">Subject (Auto-filled with this vote)</label>
               <input type="text" id="messageSubject" />
@@ -216,9 +227,14 @@
               <label for="messageBody">Your Message</label>
               <textarea
                 id="messageBody"
-                rows="6"
-                placeholder="Write whatever you want to share with your representative(s) about this vote..."
+                rows="5"
+                placeholder="Write whatever you want to say or ask your representative(s) about this vote..."
               ></textarea>
+            </div>
+
+            <div class="formatted-preview-box">
+              <span class="formatted-preview-label">Preview of how your message will read:</span>
+              <pre id="formattedBodyPreview" class="formatted-preview-text"></pre>
             </div>
 
             <div class="compose-actions">

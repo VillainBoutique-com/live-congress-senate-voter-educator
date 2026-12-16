@@ -1317,6 +1317,45 @@ body {
   pointer-events: none;
 }
 
+.signer-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.formatted-preview-box {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.formatted-preview-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.formatted-preview-text {
+  margin: 0;
+  font-family: inherit;
+  font-size: 0.85rem;
+  color: var(--navy);
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.45;
+}
+
+@media (max-width: 640px) {
+  .signer-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 .rep-voting-tag {
   display: inline-block;
   align-self: flex-start;
