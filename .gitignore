@@ -7,8 +7,9 @@
 node_modules/
 npm-debug.log*
 
-# Runtime submitted arguments data
+# Runtime submitted arguments & AI summary cache
 data/submitted-arguments.json
+data/ai-briefs-cache.json
 
 # OS / Editor files
 .DS_Store

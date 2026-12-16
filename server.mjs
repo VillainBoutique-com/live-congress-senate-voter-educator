@@ -9,6 +9,7 @@ import { US_STATES, STATE_SENATORS, getRepresentativesByState, getVotingRecord }
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SUBMISSIONS_FILE = path.join(__dirname, 'data', 'submitted-arguments.json');
+const AI_CACHE_FILE = path.join(__dirname, 'data', 'ai-briefs-cache.json');
 
 // Minimal .env loader (zero external dependencies; supports both .env and Windows .env.txt)
 async function loadEnv() {
@@ -36,7 +37,132 @@ await loadEnv();
 
 const PORT = Number(process.env.PORT || 3000);
 const CONGRESS_API_KEY = (process.env.CONGRESS_API_KEY || '').trim();
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const RESEND_API_KEY = (process.env.RESEND_API_KEY || '').trim();
+const GOVINFO_API_KEY = (process.env.GOVINFO_API_KEY || '').trim();
+const RESEND_FROM_EMAIL = (
+  process.env.RESEND_FROM_EMAIL || "Know What You're Voting For <statements@knowwhatyourvotingfor.com>"
+).trim();
 const INBOUND_WEBHOOK_SECRET = (process.env.INBOUND_WEBHOOK_SECRET || '').trim();
+
+let aiBriefCache = {};
+try {
+  const cachedRaw = await fs.readFile(AI_CACHE_FILE, 'utf8');
+  aiBriefCache = JSON.parse(cachedRaw) || {};
+} catch {
+  aiBriefCache = {};
+}
+
+async function persistAiBriefCache() {
+  try {
+    await fs.writeFile(AI_CACHE_FILE, JSON.stringify(aiBriefCache, null, 2), 'utf8');
+  } catch {
+    // ignore cache write issues on read-only hosts
+  }
+}
+
+async function fetchCrsSummaryText(congress, type, number) {
+  if (!CONGRESS_API_KEY) return '';
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const url = `https://api.congress.gov/v3/bill/${congress}/${String(type).toLowerCase()}/${number}/summaries?format=json&api_key=${encodeURIComponent(
+      CONGRESS_API_KEY
+    )}`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return '';
+    const json = await res.json();
+    const latest = json?.summaries?.[json.summaries.length - 1];
+    return String(latest?.text || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 2400);
+  } catch {
+    return '';
+  }
+}
+
+async function fetchGovInfoPdfUrl(congress, type, number) {
+  const fallback = `https://www.govinfo.gov/app/collection/bills/${congress}`;
+  if (!GOVINFO_API_KEY) return fallback;
+  try {
+    const typeSlug = String(type || 'hr').toLowerCase();
+    const pkgPrefix = `BILLS-${congress}${typeSlug}${number}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const url = `https://api.govinfo.gov/collections/BILLS/2025-01-01T00:00:00Z?pageSize=1&packageId=${encodeURIComponent(
+      pkgPrefix
+    )}&api_key=${encodeURIComponent(GOVINFO_API_KEY)}`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      return `https://www.govinfo.gov/app/search/%7B%22query%22%3A%22${encodeURIComponent(
+        `${type} ${number}`
+      )}%22%2C%22offset%22%3A0%7D`;
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function generateNeutralBriefWithGemini({ billId, billNumber, title, latestAction, crsSummary }) {
+  if (!GEMINI_API_KEY) return null;
+  if (aiBriefCache[billId]) return aiBriefCache[billId];
+
+  try {
+    const prompt = [
+      'You are a strictly non-partisan civic librarian summarizing a U.S. Congressional bill.',
+      'Never take a political side or use loaded language. Return ONLY valid JSON with these exact keys:',
+      '{"plainEnglishBrief": "2-3 clear sentences", "currentLaw": "1-2 sentences on baseline law/context", "keyProvisions": ["bullet 1", "bullet 2", "bullet 3"], "fiscalImpact": "1 short neutral sentence"}',
+      `Bill: ${billNumber}`,
+      `Title: ${title}`,
+      `Latest Official Action: ${latestAction || 'Pending floor consideration'}`,
+      crsSummary ? `Official CRS Summary: ${crsSummary}` : 'Official CRS Summary: Not yet published; summarize strictly from the official title and legislative action without inventing details.'
+    ].join('\n');
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+      GEMINI_API_KEY
+    )}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json'
+        }
+      })
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+
+    const json = await res.json();
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = JSON.parse(text);
+    if (parsed && parsed.plainEnglishBrief && Array.isArray(parsed.keyProvisions)) {
+      const clean = {
+        plainEnglishBrief: String(parsed.plainEnglishBrief).trim(),
+        currentLaw: String(parsed.currentLaw || '').trim(),
+        keyProvisions: parsed.keyProvisions.slice(0, 4).map((p) => String(p).trim()),
+        fiscalImpact: String(parsed.fiscalImpact || 'See official CBO cost estimate on Congress.gov.').trim(),
+        generatedBy: 'gemini-2.5-flash'
+      };
+      aiBriefCache[billId] = clean;
+      persistAiBriefCache();
+      return clean;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 let billsCache = { fetchedAt: 0, source: 'curated', items: null };
 const CACHE_TTL_MS = 15 * 60 * 1000;
@@ -245,49 +371,74 @@ async function fetchLiveCongressBills() {
     const json = await res.json();
     const rawBills = Array.isArray(json.bills) ? json.bills : [];
 
-    const liveMapped = rawBills.slice(0, 6).map((b, idx) => {
-      const type = String(b.type || 'HR').toUpperCase();
-      const num = b.number || '';
-      const isSenate = type.startsWith('S');
-      const formattedNumber = isSenate ? `S. ${num}` : `H.R. ${num}`;
-      const congressUrl = `https://www.congress.gov/bill/${b.congress || 119}th-congress/${
-        isSenate ? 'senate-bill' : 'house-bill'
-      }/${num}`;
-      const fullTextUrl = `${congressUrl}/text`;
-      const scheduledVoteAt = new Date(Date.now() + (6 + idx * 18) * 60 * 60 * 1000).toISOString();
+    const liveMapped = await Promise.all(
+      rawBills.slice(0, 6).map(async (b, idx) => {
+        const type = String(b.type || 'HR').toUpperCase();
+        const num = b.number || '';
+        const congressNum = b.congress || 119;
+        const isSenate = type.startsWith('S');
+        const formattedNumber = isSenate ? `S. ${num}` : `H.R. ${num}`;
+        const billId = `live-${type.toLowerCase()}-${num}-${congressNum}`;
+        const congressUrl = `https://www.congress.gov/bill/${congressNum}th-congress/${
+          isSenate ? 'senate-bill' : 'house-bill'
+        }/${num}`;
+        const fullTextUrl = `${congressUrl}/text`;
+        const scheduledVoteAt = new Date(Date.now() + (6 + idx * 18) * 60 * 60 * 1000).toISOString();
 
-      return attachCourses({
-        id: `live-${type.toLowerCase()}-${num}-${b.congress || 119}`,
-        billNumber: formattedNumber,
-        chamber: isSenate ? 'Senate' : 'House',
-        congress: b.congress || 119,
-        title: b.title || `${formattedNumber} — Congressional Legislation`,
-        policyArea: b.originChamber || (isSenate ? 'U.S. Senate' : 'U.S. House'),
-        topicTag: isSenate ? 'Senate Calendar' : 'House Calendar',
-        sponsor: 'See official Congress.gov record',
-        status: b.latestAction?.text || 'Active Legislative Action',
-        voteStatus: idx === 0 ? 'On Floor Today' : 'Scheduled This Week',
-        scheduledVoteAt,
-        voteWindowNote: `Latest official action (${b.latestAction?.actionDate || 'Recent'}): ${
-          b.latestAction?.text || 'Updated on Congress.gov'
-        }`,
-        plainEnglishBrief:
-          'Live legislative record synced from the official Congress.gov API. Open the full official bill text below to inspect exact statutory language, or review the linked vote education guide.',
-        keyProvisions: [
-          `Latest Action: ${b.latestAction?.text || 'Pending floor scheduling'}`,
-          `Origin Chamber: ${b.originChamber || (isSenate ? 'Senate' : 'House')}`,
-          'Full text, amendments, and roll-call updates linked directly from Congress.gov.'
-        ],
-        fiscalImpact: 'Check official CBO cost estimate on the Congress.gov bill page.',
-        officialSources: {
-          congressUrl,
-          fullTextUrl,
-          govInfoPdfUrl: 'https://www.govinfo.gov/app/collection/bills',
-          crsNote: 'Live metadata synced directly from api.congress.gov.'
-        },
-        relatedCourseIds: matchCoursesForText(b.title || '')
-      });
-    });
+        const [crsSummary, govInfoPdfUrl] = await Promise.all([
+          fetchCrsSummaryText(congressNum, type, num),
+          fetchGovInfoPdfUrl(congressNum, type, num)
+        ]);
+
+        const aiBrief = await generateNeutralBriefWithGemini({
+          billId,
+          billNumber: formattedNumber,
+          title: b.title || formattedNumber,
+          latestAction: b.latestAction?.text || '',
+          crsSummary
+        });
+
+        return attachCourses({
+          id: billId,
+          billNumber: formattedNumber,
+          chamber: isSenate ? 'Senate' : 'House',
+          congress: congressNum,
+          title: b.title || `${formattedNumber} — Congressional Legislation`,
+          policyArea: b.originChamber || (isSenate ? 'U.S. Senate' : 'U.S. House'),
+          topicTag: isSenate ? 'Senate Calendar' : 'House Calendar',
+          sponsor: 'See official Congress.gov record',
+          status: b.latestAction?.text || 'Active Legislative Action',
+          voteStatus: idx === 0 ? 'On Floor Today' : 'Scheduled This Week',
+          voteState: 'scheduled',
+          rollCallDurationMinutes: isSenate ? 20 : 15,
+          scheduledVoteAt,
+          voteWindowNote: `Latest official action (${b.latestAction?.actionDate || 'Recent'}): ${
+            b.latestAction?.text || 'Updated on Congress.gov'
+          }`,
+          plainEnglishBrief:
+            aiBrief?.plainEnglishBrief ||
+            crsSummary ||
+            'Live legislative record synced from the official Congress.gov API. Open the full official bill text below to inspect exact statutory language.',
+          currentLaw: aiBrief?.currentLaw || '',
+          keyProvisions: aiBrief?.keyProvisions || [
+            `Latest Action: ${b.latestAction?.text || 'Pending floor scheduling'}`,
+            `Origin Chamber: ${b.originChamber || (isSenate ? 'Senate' : 'House')}`,
+            'Full text, amendments, and roll-call updates linked directly from Congress.gov.'
+          ],
+          fiscalImpact:
+            aiBrief?.fiscalImpact || 'Check official CBO cost estimate on the Congress.gov bill page.',
+          officialSources: {
+            congressUrl,
+            fullTextUrl,
+            govInfoPdfUrl,
+            crsNote: aiBrief
+              ? 'Plain-English brief auto-generated from official Congress.gov metadata & CRS summary.'
+              : 'Live metadata synced directly from api.congress.gov.'
+          },
+          relatedCourseIds: matchCoursesForText(b.title || '')
+        });
+      })
+    );
 
     const combined = [...liveMapped, ...CURATED_BILLS.map(attachCourses)];
     billsCache = { fetchedAt: now, source: 'congress.gov-live', items: combined };
@@ -425,7 +576,57 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         congressApiConfigured: Boolean(CONGRESS_API_KEY),
+        geminiApiConfigured: Boolean(GEMINI_API_KEY),
+        resendApiConfigured: Boolean(RESEND_API_KEY),
+        govInfoApiConfigured: Boolean(GOVINFO_API_KEY),
         serverTime: new Date().toISOString()
+      });
+    }
+
+    if (pathname === '/api/send-constituent-email' && req.method === 'POST') {
+      if (!RESEND_API_KEY) {
+        return sendJson(res, 503, {
+          error: 'Direct email sending is not configured yet (add RESEND_API_KEY). Use Open Email Draft or Copy instead.'
+        });
+      }
+
+      const body = await readJsonBody(req);
+      const to = Array.isArray(body.to) ? body.to.filter(Boolean) : body.to ? [String(body.to)] : [];
+      const cc = Array.isArray(body.cc) ? body.cc.filter(Boolean) : [];
+      const subject = String(body.subject || '').trim();
+      const text = String(body.text || '').trim();
+
+      if (!to.length || !subject || !text) {
+        return sendJson(res, 400, { error: 'Please select at least one representative and write your message.' });
+      }
+
+      const resApi = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${RESEND_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          from: RESEND_FROM_EMAIL,
+          to,
+          ...(cc.length ? { cc } : {}),
+          subject,
+          text
+        })
+      });
+
+      const resJson = await resApi.json().catch(() => ({}));
+      if (!resApi.ok) {
+        return sendJson(res, resApi.status, {
+          error: resJson?.message || 'Email delivery failed — check domain verification in Resend.',
+          detail: resJson
+        });
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        id: resJson.id || null,
+        message: 'Your constituent email has been sent!'
       });
     }
 

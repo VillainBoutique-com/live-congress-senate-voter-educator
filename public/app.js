@@ -62,6 +62,7 @@ const senderCountyInput = document.getElementById('senderCountyInput');
 const messageSubject = document.getElementById('messageSubject');
 const messageBody = document.getElementById('messageBody');
 const formattedBodyPreview = document.getElementById('formattedBodyPreview');
+const sendDirectEmailBtn = document.getElementById('sendDirectEmailBtn');
 const openMailtoBtn = document.getElementById('openMailtoBtn');
 const copyFullEmailBtn = document.getElementById('copyFullEmailBtn');
 const officialFormsRow = document.getElementById('officialFormsRow');
@@ -1310,6 +1311,7 @@ function updateEmailPreview() {
     emailCcRow.classList.add('hidden');
     openMailtoBtn.href = '#';
     openMailtoBtn.classList.add('disabled');
+    if (sendDirectEmailBtn) sendDirectEmailBtn.disabled = true;
     officialFormsRow.innerHTML = '';
     return;
   }
@@ -1329,6 +1331,7 @@ function updateEmailPreview() {
 
   openMailtoBtn.href = buildMailtoHref(selected);
   openMailtoBtn.classList.remove('disabled');
+  if (sendDirectEmailBtn) sendDirectEmailBtn.disabled = false;
 
   const uniqueForms = [];
   const seenUrls = new Set();
@@ -1424,8 +1427,53 @@ senderCountyInput.addEventListener('input', () => {
   saveSigner();
   updateEmailPreview();
 });
+async function sendDirectConstituentEmail() {
+  const selected = getSelectedReps();
+  if (!selected.length) return;
+  const rawMsg = messageBody.value.trim();
+  if (!rawMsg) {
+    copyToast.textContent = 'Please write your message before sending.';
+    copyToast.classList.remove('hidden');
+    return;
+  }
+
+  const primary = selected[0];
+  const ccList = selected.slice(1).map((r) => r.email);
+  sendDirectEmailBtn.disabled = true;
+  sendDirectEmailBtn.textContent = 'Sending…';
+  copyToast.classList.add('hidden');
+
+  try {
+    const res = await fetch('/api/send-constituent-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        to: [primary.email],
+        cc: ccList,
+        subject: messageSubject.value.trim(),
+        text: buildFormattedMessageBody()
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      copyToast.textContent = data.error || 'Could not send directly — try Open in Email App or Copy.';
+      copyToast.classList.remove('hidden');
+    } else {
+      copyToast.textContent = `✓ ${data.message || 'Email sent!'}`;
+      copyToast.classList.remove('hidden');
+    }
+  } catch (err) {
+    copyToast.textContent = `Send error: ${err.message}`;
+    copyToast.classList.remove('hidden');
+  } finally {
+    sendDirectEmailBtn.disabled = false;
+    sendDirectEmailBtn.textContent = '✉ Send Email Directly (To / CC Pre-filled)';
+  }
+}
+
 messageSubject.addEventListener('input', updateEmailPreview);
 messageBody.addEventListener('input', updateEmailPreview);
+sendDirectEmailBtn?.addEventListener('click', sendDirectConstituentEmail);
 copyFullEmailBtn.addEventListener('click', copyFullEmail);
 
 document.querySelectorAll('[data-close-modal]').forEach((btn) => {
