@@ -45,6 +45,24 @@ export const CURATED_BILLS = [
       'Some scientists warn that blanket Schedule I placement could inadvertently restrict future medicinal analogues before they are studied.',
       'Critics contend federal funding should prioritize addiction treatment and harm reduction over expanded criminal penalties.'
     ],
+    fourWayArguments: {
+      repYes: [
+        'Closes legal loopholes that allow traffickers to alter chemical formulas to evade federal prosecution.',
+        'Gives Border Patrol, DEA, and prosecutors permanent enforcement certainty instead of temporary extensions.'
+      ],
+      repNo: [
+        'Libertarian-leaning Republicans oppose expanding federal mandatory minimum sentences and federal criminal statutes over state-level enforcement.',
+        'Some fiscal conservatives question authorizing $180M in new federal grant spending without offsetting cuts.'
+      ],
+      demYes: [
+        'Pairs permanent scheduling with streamlined medical research registration and reauthorized SAMHSA naloxone & treatment grants.',
+        'Responds directly to overdose deaths affecting both rural and urban communities across their states.'
+      ],
+      demNo: [
+        'Argue blanket Schedule I mandatory minimums risk repeating harsh sentencing disparities for low-level, non-violent offenses.',
+        'Want stronger statutory carve-outs for public health testing and future medicinal analogues.'
+      ]
+    },
     keyProvisions: [
       'Makes class-wide Schedule I placement for fentanyl-related substances permanent under 21 U.S.C. § 812.',
       'Creates a streamlined DEA registration process for academic and medical researchers studying Schedule I compounds.',
@@ -102,6 +120,24 @@ export const CURATED_BILLS = [
       'Some lawmakers oppose specific social or foreign-policy riders attached to the must-pass defense bill.',
       'Critics of existing AUMFs argue the bill should fully repeal outdated war authorizations rather than only studying them.'
     ],
+    fourWayArguments: {
+      repYes: [
+        'Delivers a 4.5% military pay raise, modernizes defense capabilities, and protects defense-industrial jobs in their states.',
+        'Adds Pentagon financial audit milestones and quarterly deployment reporting to strengthen congressional oversight.'
+      ],
+      repNo: [
+        'Budget hawks argue ~$895B adds to the national debt while the Pentagon still has not passed a clean audit.',
+        'Non-interventionist Republicans oppose continuing overseas deployments without formally repealing outdated AUMFs.'
+      ],
+      demYes: [
+        'Supports service members’ pay and housing allowances while preserving over 60 years of bipartisan defense stability.',
+        'Backs bipartisan oversight amendments requiring public reporting on overseas operations.'
+      ],
+      demNo: [
+        'Progressive Democrats argue the ~$895B defense ceiling crowds out domestic healthcare, housing, and education priorities.',
+        'Object to conservative policy riders attached to the must-pass authorization package.'
+      ]
+    },
     keyProvisions: [
       'Authorizes FY defense policy ceilings across personnel, operations, procurement, and R&D.',
       'Establishes a 4.5% baseline military pay adjustment and housing allowance updates.',
@@ -159,6 +195,24 @@ export const CURATED_BILLS = [
       'Business groups warn that allowing private individual lawsuits could trigger costly class-action litigation against smaller firms.',
       'Some privacy advocates argue the bill’s enforcement funding for the FTC is too small to police major data brokers effectively.'
     ],
+    fourWayArguments: {
+      repYes: [
+        'Replaces a confusing patchwork of state privacy rules with one uniform national standard for American businesses.',
+        'Reins in Big Tech data brokers and adds strict opt-in protections for children’s data.'
+      ],
+      repNo: [
+        'Warn that allowing private individual lawsuits could flood small and mid-sized businesses with costly class-action litigation.',
+        'Oppose expanding FTC regulatory bureaucracy with a new $420M privacy bureau.'
+      ],
+      demYes: [
+        'Establishes strict nationwide data minimization and a national "Delete My Data" broker registry for all 50 states.',
+        'Gives consumers enforceable rights to opt out of targeted tracking and algorithmic profiling.'
+      ],
+      demNo: [
+        'Lawmakers from states with strong privacy laws (like CA and IL) oppose federal preemption that could weaken state protections.',
+        'Argue the bill needs stronger enforcement authority and broader individual legal remedies.'
+      ]
+    },
     keyProvisions: [
       'Creates a strict data minimization rule prohibiting collection or transfer of sensitive data without affirmative opt-in consent.',
       'Requires the FTC to maintain a national "Delete My Data" registry covering registered data brokers.',
@@ -216,6 +270,23 @@ export const CURATED_BILLS = [
       'Religious-liberty groups express concern that the bill does not include broad enough conscience exemptions for religious hospitals or employers.',
       'Some lawmakers disagree with the bill’s definitions and scope regarding emergency contraceptives and federal enforcement.'
     ],
+    fourWayArguments: {
+      repYes: [
+        'Moderate Republicans support guaranteeing access to FDA-approved birth control and providing clear legal certainty for patients and doctors.',
+        'Note broad public support among voters across their states for protecting contraception access.'
+      ],
+      repNo: [
+        'Argue contraception is already legal in all 50 states and say the bill lacks sufficient religious-conscience protections for hospitals and employers.',
+        'Oppose federal preemption over state healthcare standards and object to the bill’s broad statutory definitions.'
+      ],
+      demYes: [
+        'Codifies a federal statutory right to FDA-approved contraception so access does not depend solely on court precedent.',
+        'Protects healthcare providers and reaffirms HIPAA privacy for reproductive medical records.'
+      ],
+      demNo: [
+        'Most Democrats support the measure, though a small number of lawmakers occasionally push for narrower bipartisan compromise language to secure 60 Senate votes.'
+      ]
+    },
     keyProvisions: [
       'Establishes a statutory right to access FDA-approved contraception without undue state or local restrictions.',
       'Protects healthcare providers who prescribe or provide contraceptive services and evidence-based information.',
@@ -273,6 +344,24 @@ export const CURATED_BILLS = [
       'Appropriations reformers contend short-term funding bills prevent agencies from planning effectively and bypass regular-order debate on all 12 individual spending bills.',
       'Some lawmakers argue emergency supplemental spending should be offset by cuts elsewhere in the budget.'
     ],
+    fourWayArguments: {
+      repYes: [
+        'Prevents a government shutdown while adding a 72-hour public text-review rule and 30-day USAspending.gov transparency reporting.',
+        'Protects rural hospitals, veterans’ services, and disaster relief accounts in their districts.'
+      ],
+      repNo: [
+        'Fiscal conservatives refuse to vote for continuing ~$1.66T baseline spending without concrete spending cuts.',
+        'Demand passing all 12 individual appropriations bills separately rather than using continuing resolutions.'
+      ],
+      demYes: [
+        'Keeps federal agencies open, avoids furloughing federal workers, and extends community health center funding.',
+        'Supports bipartisan spending transparency and predictable agency operations.'
+      ],
+      demNo: [
+        'Argue flat baseline funding fails to keep pace with inflation for nutrition, housing, and public health programs.',
+        'Oppose emergency spending caps or policy restrictions negotiated into the package.'
+      ]
+    },
     keyProvisions: [
       'Maintains continuity of operations for federal agencies, veterans’ benefits, and disaster relief accounts.',
       'Extends expiring community health center and rural hospital reimbursement authorizations.',
@@ -330,6 +419,23 @@ export const CURATED_BILLS = [
       'Critics contend foreign adversaries can purchase the same commercial datasets while U.S. agencies would face new legal hurdles.',
       'Some lawmakers want narrower definitions to ensure publicly available open-source intelligence (OSINT) is not restricted.'
     ],
+    fourWayArguments: {
+      repYes: [
+        'Constitutional conservatives argue federal agencies must not bypass Fourth Amendment warrant requirements by buying citizens’ data from brokers.',
+        'Protects Americans’ private location, church, and political activity records from warrantless federal surveillance.'
+      ],
+      repNo: [
+        'National security hawks warn restricting commercial data access could slow counterterrorism, border, and foreign-threat investigations.',
+        'Argue U.S. intelligence shouldn’t be barred from datasets that foreign adversaries can legally buy.'
+      ],
+      demYes: [
+        'Civil-liberties Democrats back closing the commercial data-broker loophole and barring warrantless broker data as court evidence.',
+        'Protects vulnerable communities and everyday citizens from unchecked location and browsing tracking.'
+      ],
+      demNo: [
+        'Lawmakers on intelligence and law-enforcement committees want narrower exemptions for human-trafficking, cybercrime, and open-source intelligence (OSINT).'
+      ]
+    },
     keyProvisions: [
       'Closes the "data broker loophole" by requiring a probable-cause warrant or court order to purchase protected records.',
       'Applies to precise geolocation data, web browsing history, and third-party app telemetry.',

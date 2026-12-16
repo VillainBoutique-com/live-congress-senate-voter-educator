@@ -651,14 +651,17 @@ function renderBills() {
             </div>
 
             ${
-              bill.argumentsFor?.length || bill.argumentsAgainst?.length
+              bill.fourWayArguments || bill.argumentsFor?.length || bill.argumentsAgainst?.length
                 ? (() => {
-                    const submittedFor = state.submittedArguments.filter((a) => a.billId === bill.id && a.side === 'for');
-                    const submittedAgainst = state.submittedArguments.filter(
-                      (a) => a.billId === bill.id && a.side === 'against'
-                    );
-                    const renderSubmitted = (items) =>
-                      items
+                    const fw = bill.fourWayArguments || {
+                      repYes: bill.argumentsFor || [],
+                      repNo: bill.argumentsAgainst || [],
+                      demYes: bill.argumentsFor || [],
+                      demNo: bill.argumentsAgainst || []
+                    };
+                    const renderSubmitted = (sideKey) =>
+                      state.submittedArguments
+                        .filter((a) => a.billId === bill.id && a.side === sideKey)
                         .map(
                           (item) => `
                         <li class="submitted-arg-item">
@@ -675,32 +678,41 @@ function renderBills() {
                         )
                         .join('');
 
+                    const quadrants = [
+                      { key: 'repYes', title: 'Republicans Voting YES', pill: 'YES', pillClass: 'quad-yes', items: fw.repYes || [] },
+                      { key: 'repNo', title: 'Republicans Voting NO', pill: 'NO', pillClass: 'quad-no', items: fw.repNo || [] },
+                      { key: 'demYes', title: 'Democrats Voting YES', pill: 'YES', pillClass: 'quad-yes', items: fw.demYes || [] },
+                      { key: 'demNo', title: 'Democrats Voting NO', pill: 'NO', pillClass: 'quad-no', items: fw.demNo || [] }
+                    ];
+
                     return `
             <div class="both-sides-box">
               <div class="both-sides-header">
-                <h4>Both Sides of the Debate (Cross-Party &amp; State Impact)</h4>
+                <h4>4-Way Debate Breakdown (Cross-Party YES &amp; NO)</h4>
                 <div class="both-sides-actions">
-                  <span class="neutral-tag">Strictly neutral — you decide</span>
+                  <span class="neutral-tag">Strictly neutral — all 4 perspectives</span>
                   <button type="button" class="submit-arg-btn" data-submit-arg="${escapeHtml(bill.id)}">
                     + Submit Official Argument
                   </button>
                 </div>
               </div>
               <div class="both-sides-grid">
-                <div class="side-col">
-                  <h5>Arguments For (Supporters)</h5>
-                  <ul>
-                    ${(bill.argumentsFor || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
-                    ${renderSubmitted(submittedFor)}
-                  </ul>
-                </div>
-                <div class="side-col">
-                  <h5>Arguments Against (Critics)</h5>
-                  <ul>
-                    ${(bill.argumentsAgainst || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
-                    ${renderSubmitted(submittedAgainst)}
-                  </ul>
-                </div>
+                ${quadrants
+                  .map(
+                    (q) => `
+                  <div class="side-col">
+                    <div class="quad-header">
+                      <h5>${escapeHtml(q.title)}</h5>
+                      <span class="quad-pill ${q.pillClass}">${q.pill}</span>
+                    </div>
+                    <ul>
+                      ${q.items.map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
+                      ${renderSubmitted(q.key)}
+                    </ul>
+                  </div>
+                `
+                  )
+                  .join('')}
               </div>
             </div>
             `;

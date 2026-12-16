@@ -475,7 +475,8 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const billId = String(body.billId || '').trim();
       const billNumber = String(body.billNumber || '').trim();
-      const side = body.side === 'against' ? 'against' : body.side === 'for' ? 'for' : '';
+      const allowedSides = new Set(['repYes', 'repNo', 'demYes', 'demNo', 'for', 'against']);
+      const side = allowedSides.has(body.side) ? body.side : '';
       const submitterName = String(body.submitterName || '').trim();
       const stateOrRegion = String(body.stateOrRegion || '').trim();
       const contactEmail = String(body.contactEmail || '').trim();
