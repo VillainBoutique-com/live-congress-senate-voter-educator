@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CURATED_BILLS } from './data/bills.mjs';
 import { COURSES, getCourseById } from './data/courses.mjs';
-import { US_STATES, STATE_SENATORS, getRepresentativesByState } from './data/representatives.mjs';
+import { US_STATES, STATE_SENATORS, getRepresentativesByState, getVotingRecord } from './data/representatives.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -522,6 +522,14 @@ const server = http.createServer(async (req, res) => {
         message: 'Comment received! Pending human verification of your official .gov email.',
         argument: publicRecord
       });
+    }
+
+    if (pathname === '/api/voting-record') {
+      const stateCode = reqUrl.searchParams.get('state') || 'US';
+      const chamber = reqUrl.searchParams.get('chamber') || 'House';
+      const name = reqUrl.searchParams.get('name') || '';
+      const record = getVotingRecord({ stateCode, chamber, name });
+      return sendJson(res, 200, record);
     }
 
     if (pathname === '/api/representatives') {

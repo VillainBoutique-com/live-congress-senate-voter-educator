@@ -70,6 +70,12 @@ const courseModalTopic = document.getElementById('courseModalTopic');
 const courseModalTitle = document.getElementById('courseModalTitle');
 const courseModalBody = document.getElementById('courseModalBody');
 
+// Voting Record Modal refs
+const votingRecordModal = document.getElementById('votingRecordModal');
+const votingRecordEyebrow = document.getElementById('votingRecordEyebrow');
+const votingRecordTitle = document.getElementById('votingRecordTitle');
+const votingRecordBody = document.getElementById('votingRecordBody');
+
 // Live Chamber Video Modal refs
 const openVideoBtn = document.getElementById('openVideoBtn');
 const videoModal = document.getElementById('videoModal');
@@ -1006,6 +1012,15 @@ function renderRepresentatives() {
               </div>
               ${rep.bio ? `<p class="rep-bio">${escapeHtml(rep.bio)}</p>` : ''}
               <span class="rep-sub">Office: ${escapeHtml(rep.phone)}</span>
+              <button
+                type="button"
+                class="rep-record-link"
+                data-view-record-name="${escapeHtml(rep.name)}"
+                data-view-record-state="${escapeHtml(rep.state)}"
+                data-view-record-chamber="${escapeHtml(rep.chamber)}"
+              >
+                📋 View Full Voting Record
+              </button>
             </div>
           </label>
         `;
@@ -1020,9 +1035,94 @@ function renderRepresentatives() {
         renderRepresentatives();
       });
     });
+
+    repsGrid.querySelectorAll('[data-view-record-name]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openVotingRecordModal({
+          name: btn.getAttribute('data-view-record-name'),
+          stateCode: btn.getAttribute('data-view-record-state'),
+          chamber: btn.getAttribute('data-view-record-chamber')
+        });
+      });
+    });
   }
 
   updateEmailPreview();
+}
+
+async function openVotingRecordModal({ name, stateCode, chamber }) {
+  votingRecordEyebrow.textContent = `${(chamber || 'CONGRESS').toUpperCase()} • ${stateCode || 'US'} PUBLIC SERVICE PROFILE`;
+  votingRecordTitle.textContent = `${name} — Voting Record`;
+  votingRecordBody.innerHTML = '<div class="loading-state">Loading live voting record…</div>';
+  votingRecordModal.classList.remove('hidden');
+
+  try {
+    const params = new URLSearchParams({ name, state: stateCode, chamber });
+    const res = await fetch(`/api/voting-record?${params.toString()}`);
+    const data = await res.json();
+    const rep = data.representative || {};
+    const votes = data.votes || [];
+    const s = data.summary || { yea: 0, nay: 0, present: 0, notVoting: 0 };
+
+    const initials = String(rep.name || 'US')
+      .replace(/^(sen\.|rep\.|del\.|u\.s\.\s+representative\s+—)\s+/i, '')
+      .replace(/\(.*?\)/g, '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const mon = initials.length ? (initials[0][0] + (initials[initials.length - 1]?.[0] || '')).toUpperCase() : 'US';
+
+    const voteBadgeClass = (v) => {
+      if (v === 'YEA') return 'vote-yea';
+      if (v === 'NAY') return 'vote-nay';
+      if (v === 'PRESENT') return 'vote-present';
+      return 'vote-notvoting';
+    };
+
+    votingRecordBody.innerHTML = `
+      <div class="vr-profile-card">
+        <div class="gov-avatar-wrap" aria-hidden="true">${escapeHtml(mon)}</div>
+        <div>
+          <strong style="font-size:1.02rem;color:var(--navy);">${escapeHtml(rep.name)}</strong>
+          <div class="muted">${escapeHtml(rep.role || '')} ${rep.party ? `• ${escapeHtml(rep.party)}` : ''} • ${escapeHtml(rep.district || stateCode)}</div>
+          <p class="rep-bio" style="font-size:0.86rem;margin-top:6px;">${escapeHtml(rep.bio || '')}</p>
+        </div>
+      </div>
+
+      <div class="vr-summary-row">
+        <div class="vr-stat"><strong style="color:#166534;">${s.yea}</strong><span>Voted YEA</span></div>
+        <div class="vr-stat"><strong style="color:#991b1b;">${s.nay}</strong><span>Voted NAY</span></div>
+        <div class="vr-stat"><strong style="color:#92400e;">${s.present}</strong><span>Present</span></div>
+        <div class="vr-stat"><strong style="color:#475569;">${s.notVoting}</strong><span>Not Voting</span></div>
+      </div>
+
+      <div class="vr-list">
+        ${votes
+          .map(
+            (v) => `
+          <div class="vr-row">
+            <div class="vr-bill-info">
+              <div class="vr-bill-title">${escapeHtml(v.billNumber)} — ${escapeHtml(v.title)}</div>
+              <div class="vr-bill-meta">Date: ${escapeHtml(v.date)} • Outcome: ${escapeHtml(v.result)} • <a href="${escapeHtml(
+                v.officialUrl
+              )}" target="_blank" rel="noopener noreferrer">Official Record ↗</a></div>
+            </div>
+            <span class="vote-pill ${voteBadgeClass(v.vote)}">${escapeHtml(v.vote)}</span>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+
+      <p class="delivery-note">${escapeHtml(data.note || '')} Last synced: ${escapeHtml(
+        new Date(data.updatedAt).toLocaleTimeString()
+      )}</p>
+    `;
+  } catch (err) {
+    votingRecordBody.innerHTML = `<div class="empty-state">Failed to load voting record: ${escapeHtml(err.message)}</div>`;
+  }
 }
 
 function loadSavedSigner() {
@@ -1265,7 +1365,7 @@ argumentForm.addEventListener('submit', async (e) => {
   }
 });
 
-[contactModal, courseModal, videoModal, argumentModal].forEach((backdrop) => {
+[contactModal, courseModal, videoModal, argumentModal, votingRecordModal].forEach((backdrop) => {
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) {
       if (backdrop === videoModal) closeVideoModal();
@@ -1279,6 +1379,7 @@ document.addEventListener('keydown', (e) => {
     contactModal.classList.add('hidden');
     courseModal.classList.add('hidden');
     argumentModal.classList.add('hidden');
+    votingRecordModal.classList.add('hidden');
     closeVideoModal();
   }
 });
