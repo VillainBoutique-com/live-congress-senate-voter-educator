@@ -34,90 +34,96 @@
   </header>
 
   <main class="container">
-    <section class="hero-strip">
-      <div class="hero-copy">
-        <h2>Track upcoming House &amp; Senate votes—and email your representatives in seconds.</h2>
-        <p>
-          Every bill includes a live countdown to the floor vote, a neutral plain-English breakdown, official source
-          documents, concise vote education guides, and a streamlined email composer with the bill pre-filled in the subject.
-        </p>
-      </div>
-      <div class="stats-grid">
-        <div class="stat-card">
-          <span class="stat-label">Upcoming Votes</span>
-          <strong class="stat-value" id="statTotal">—</strong>
-        </div>
-        <div class="stat-card">
-          <span class="stat-label">U.S. House</span>
-          <strong class="stat-value" id="statHouse">—</strong>
-        </div>
-        <div class="stat-card">
-          <span class="stat-label">U.S. Senate</span>
-          <strong class="stat-value" id="statSenate">—</strong>
-        </div>
-      </div>
-    </section>
-
-    <section class="spotlight-section" aria-labelledby="spotlightHeading">
-      <div class="spotlight-header">
-        <div>
-          <span class="eyebrow">MOST TALKED-ABOUT UPCOMING VOTES</span>
-          <h2 id="spotlightHeading">Top Impactful &amp; Widely Covered Bills Right Now</h2>
-          <p class="muted">
-            Ranked by mainstream TV/radio broadcast segments and national news coverage (AP, Reuters, PBS NewsHour, NPR, CBS, ABC, NBC, WSJ, Fox News).
+    <!-- HOMEPAGE VIEW -->
+    <div id="homeView">
+      <section class="hero-strip">
+        <div class="hero-copy">
+          <h2>Know what Congress is voting on <em>before</em> the roll is called.</h2>
+          <p>
+            Click any bill to read a plain-English breakdown, see unfiltered <strong>YES / NO</strong> statements from
+            verified <code>.gov</code> lawmakers, watch the live chamber floor, and email your representatives.
           </p>
         </div>
-        <div class="spotlight-controls">
-          <span class="badge badge-topic" id="spotlightSourceBadge">Mainstream News &amp; Broadcasts</span>
-          <div class="carousel-nav" aria-label="Carousel navigation">
-            <button type="button" class="carousel-btn" id="carouselPrevBtn" aria-label="Scroll left">‹</button>
-            <button type="button" class="carousel-btn" id="carouselNextBtn" aria-label="Scroll right">›</button>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Upcoming Votes</span>
+            <strong class="stat-value" id="statTotal">—</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">U.S. House</span>
+            <strong class="stat-value" id="statHouse">—</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">U.S. Senate</span>
+            <strong class="stat-value" id="statSenate">—</strong>
           </div>
         </div>
-      </div>
-      <div class="carousel-hint">Drag horizontally or use arrows to browse top covered bills</div>
-      <div id="spotlightGrid" class="spotlight-carousel" tabindex="0" aria-label="Most talked-about upcoming bills carousel">
-        <div class="loading-state">Loading most talked-about bills…</div>
-      </div>
-    </section>
+      </section>
 
-    <section class="controls-bar" aria-label="Filter legislation">
-      <div class="chamber-tabs" role="tablist" aria-label="Filter by chamber">
-        <button type="button" class="tab-btn active" data-chamber="All">All Chambers</button>
-        <button type="button" class="tab-btn" data-chamber="House">U.S. House</button>
-        <button type="button" class="tab-btn" data-chamber="Senate">U.S. Senate</button>
-      </div>
+      <section class="spotlight-section" aria-labelledby="spotlightHeading">
+        <div class="spotlight-header">
+          <div>
+            <span class="eyebrow">MOST TALKED-ABOUT UPCOMING VOTES</span>
+            <h2 id="spotlightHeading">Top Impactful &amp; Widely Covered Bills Right Now</h2>
+            <p class="muted">
+              Ranked by mainstream TV/radio broadcast segments and national news coverage. Drag or click any bill to open its full page.
+            </p>
+          </div>
+          <div class="spotlight-controls">
+            <span class="badge badge-topic" id="spotlightSourceBadge">Mainstream News &amp; Broadcasts</span>
+            <div class="carousel-nav" aria-label="Carousel navigation">
+              <button type="button" class="carousel-btn" id="carouselPrevBtn" aria-label="Scroll left">‹</button>
+              <button type="button" class="carousel-btn" id="carouselNextBtn" aria-label="Scroll right">›</button>
+            </div>
+          </div>
+        </div>
+        <div class="carousel-hint">Drag horizontally or use arrows to browse top covered bills</div>
+        <div id="spotlightGrid" class="spotlight-carousel" tabindex="0" aria-label="Most talked-about upcoming bills carousel">
+          <div class="loading-state">Loading most talked-about bills…</div>
+        </div>
+      </section>
 
-      <div class="quick-state-wrap">
-        <label for="quickStateSelect" class="sr-only">Select your state to see when your representatives vote</label>
-        <select id="quickStateSelect" aria-label="Select your state to see when your representatives vote">
-          <option value="">Your State (See When Your Reps Vote)</option>
-        </select>
-      </div>
+      <section class="controls-bar" aria-label="Filter legislation">
+        <div class="chamber-tabs" role="tablist" aria-label="Filter by chamber">
+          <button type="button" class="tab-btn active" data-chamber="All">All Chambers</button>
+          <button type="button" class="tab-btn" data-chamber="House">U.S. House</button>
+          <button type="button" class="tab-btn" data-chamber="Senate">U.S. Senate</button>
+        </div>
 
-      <div class="search-wrap">
-        <input
-          type="search"
-          id="searchInput"
-          placeholder="Search bill number, vote name, topic, or provision…"
-          aria-label="Search bills"
-        />
-      </div>
-    </section>
+        <div class="quick-state-wrap">
+          <label for="quickStateSelect" class="sr-only">Select your state to see when your representatives vote</label>
+          <select id="quickStateSelect" aria-label="Select your state to see when your representatives vote">
+            <option value="">Your State (See When Your Reps Vote)</option>
+          </select>
+        </div>
 
-    <section class="topic-pills" id="topicPills" aria-label="Filter by subject"></section>
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="searchInput"
+            placeholder="Search bill number, vote name, or topic…"
+            aria-label="Search bills"
+          />
+        </div>
+      </section>
 
-    <section id="billsContainer" class="bills-list" aria-live="polite">
-      <div class="loading-state">Loading upcoming House &amp; Senate votes…</div>
-    </section>
+      <section class="topic-pills" id="topicPills" aria-label="Filter by subject"></section>
 
-    <section class="courses-directory">
-      <div class="section-heading">
-        <h3>Vote Education Guides &amp; Official Reference Material</h3>
-        <p>Concise, non-partisan backgrounders explaining how these bills work, grounded in official U.S. statutes and CBO reports.</p>
-      </div>
-      <div id="coursesGrid" class="courses-grid"></div>
-    </section>
+      <section id="billsContainer" class="bills-list" aria-live="polite">
+        <div class="loading-state">Loading upcoming House &amp; Senate votes…</div>
+      </section>
+
+      <section class="courses-directory">
+        <div class="section-heading">
+          <h3>Vote Education Guides &amp; Official Reference Material</h3>
+          <p>Concise, non-partisan backgrounders explaining how federal legislation works, grounded in official U.S. statutes and CBO reports.</p>
+        </div>
+        <div id="coursesGrid" class="courses-grid"></div>
+      </section>
+    </div>
+
+    <!-- DEDICATED BILL PAGE VIEW -->
+    <section id="billDetailView" class="bill-detail-view hidden" aria-live="polite"></section>
   </main>
 
   <footer class="site-footer">
