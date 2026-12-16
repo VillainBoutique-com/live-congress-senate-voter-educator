@@ -125,7 +125,7 @@ async function generateNeutralBriefWithGemini({ billId, billNumber, title, lates
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 7000);
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(
       GEMINI_API_KEY
     )}`;
     const res = await fetch(url, {
@@ -152,7 +152,7 @@ async function generateNeutralBriefWithGemini({ billId, billNumber, title, lates
         currentLaw: String(parsed.currentLaw || '').trim(),
         keyProvisions: parsed.keyProvisions.slice(0, 4).map((p) => String(p).trim()),
         fiscalImpact: String(parsed.fiscalImpact || 'See official CBO cost estimate on Congress.gov.').trim(),
-        generatedBy: 'gemini-2.5-flash'
+        generatedBy: 'gemini-3.5-flash-lite'
       };
       aiBriefCache[billId] = clean;
       persistAiBriefCache();
