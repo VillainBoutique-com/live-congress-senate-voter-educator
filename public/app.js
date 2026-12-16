@@ -705,11 +705,11 @@ function renderBills() {
                     return `
             <div class="both-sides-box">
               <div class="both-sides-header">
-                <h4>4-Way Debate Breakdown (Cross-Party YES &amp; NO)</h4>
+                <h4>Lawmaker Arguments — 4-Way YES &amp; NO (Posted Unfiltered)</h4>
                 <div class="both-sides-actions">
-                  <span class="neutral-tag">Strictly neutral — all 4 perspectives</span>
+                  <span class="neutral-tag">Verified .gov statements posted as-is — human reviewed</span>
                   <button type="button" class="submit-arg-btn" data-submit-arg="${escapeHtml(bill.id)}">
-                    + Submit Official Argument
+                    + Submit .gov Statement
                   </button>
                 </div>
               </div>
