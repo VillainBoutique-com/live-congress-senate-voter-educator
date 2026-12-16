@@ -96,15 +96,9 @@ let activeArgumentBill = null;
 
 function updateArgDirectEmailLink() {
   if (!activeArgumentBill || !argDirectEmailBtn) return;
-  const sideLabels = {
-    repYes: 'Republican YES',
-    repNo: 'Republican NO',
-    demYes: 'Democrat YES',
-    demNo: 'Democrat NO'
-  };
-  const label = sideLabels[argSideSelect.value] || 'Official Argument';
-  const subject = `Official Argument: ${activeArgumentBill.billNumber} — ${label}`;
-  const body = `Bill: ${activeArgumentBill.billNumber} (${activeArgumentBill.title})\nPerspective: ${label}\nOffice / Member Name:\nState / District:\n\nOfficial Argument (up to 600 characters):\n`;
+  const label = argSideSelect.value === 'against' ? 'NO Argument' : 'YES Argument';
+  const subject = `Official ${label}: ${activeArgumentBill.billNumber}`;
+  const body = `Bill: ${activeArgumentBill.billNumber} (${activeArgumentBill.title})\nPosition: ${label}\nRepresentative / Senator Name:\nParty & State / District:\n\nUnfiltered Statement (up to 600 characters):\n`;
   argDirectEmailBtn.href = `mailto:arguments@knowwhatyourvotingfor.com?subject=${encodeURIComponent(
     subject
   )}&body=${encodeURIComponent(body)}`;
@@ -668,23 +662,22 @@ function renderBills() {
             </div>
 
             ${
-              bill.fourWayArguments || bill.argumentsFor?.length || bill.argumentsAgainst?.length
+              bill.argumentsFor?.length || bill.argumentsAgainst?.length
                 ? (() => {
-                    const fw = bill.fourWayArguments || {
-                      repYes: bill.argumentsFor || [],
-                      repNo: bill.argumentsAgainst || [],
-                      demYes: bill.argumentsFor || [],
-                      demNo: bill.argumentsAgainst || []
-                    };
-                    const renderSubmitted = (sideKey) =>
-                      state.submittedArguments
-                        .filter((a) => a.billId === bill.id && a.side === sideKey)
+                    const submittedYes = state.submittedArguments.filter(
+                      (a) => a.billId === bill.id && (a.side === 'for' || a.side === 'repYes' || a.side === 'demYes')
+                    );
+                    const submittedNo = state.submittedArguments.filter(
+                      (a) => a.billId === bill.id && (a.side === 'against' || a.side === 'repNo' || a.side === 'demNo')
+                    );
+                    const renderSubmitted = (items) =>
+                      items
                         .map(
                           (item) => `
                         <li class="submitted-arg-item">
                           <span class="submitted-arg-meta">Submitted: ${escapeHtml(item.submitterName)} (${escapeHtml(
                             item.stateOrRegion
-                          )}) • Pending Verification</span>
+                          )}) • Pending .gov Verification</span>
                           “${escapeHtml(item.statement)}”
                           ${
                             item.sourceUrl
@@ -695,17 +688,10 @@ function renderBills() {
                         )
                         .join('');
 
-                    const quadrants = [
-                      { key: 'repYes', title: 'Republicans Voting YES', pill: 'YES', pillClass: 'quad-yes', items: fw.repYes || [] },
-                      { key: 'repNo', title: 'Republicans Voting NO', pill: 'NO', pillClass: 'quad-no', items: fw.repNo || [] },
-                      { key: 'demYes', title: 'Democrats Voting YES', pill: 'YES', pillClass: 'quad-yes', items: fw.demYes || [] },
-                      { key: 'demNo', title: 'Democrats Voting NO', pill: 'NO', pillClass: 'quad-no', items: fw.demNo || [] }
-                    ];
-
                     return `
             <div class="both-sides-box">
               <div class="both-sides-header">
-                <h4>Lawmaker Arguments — 4-Way YES &amp; NO (Posted Unfiltered)</h4>
+                <h4>Arguments — YES vs. NO (Unfiltered .gov Statements)</h4>
                 <div class="both-sides-actions">
                   <span class="neutral-tag">Verified .gov statements posted as-is — human reviewed</span>
                   <button type="button" class="submit-arg-btn" data-submit-arg="${escapeHtml(bill.id)}">
@@ -714,22 +700,26 @@ function renderBills() {
                 </div>
               </div>
               <div class="both-sides-grid">
-                ${quadrants
-                  .map(
-                    (q) => `
-                  <div class="side-col">
-                    <div class="quad-header">
-                      <h5>${escapeHtml(q.title)}</h5>
-                      <span class="quad-pill ${q.pillClass}">${q.pill}</span>
-                    </div>
-                    <ul>
-                      ${q.items.map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
-                      ${renderSubmitted(q.key)}
-                    </ul>
+                <div class="side-col">
+                  <div class="quad-header">
+                    <h5>Arguments for YES</h5>
+                    <span class="quad-pill quad-yes">YES</span>
                   </div>
-                `
-                  )
-                  .join('')}
+                  <ul>
+                    ${(bill.argumentsFor || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
+                    ${renderSubmitted(submittedYes)}
+                  </ul>
+                </div>
+                <div class="side-col">
+                  <div class="quad-header">
+                    <h5>Arguments for NO</h5>
+                    <span class="quad-pill quad-no">NO</span>
+                  </div>
+                  <ul>
+                    ${(bill.argumentsAgainst || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
+                    ${renderSubmitted(submittedNo)}
+                  </ul>
+                </div>
               </div>
             </div>
             `;
