@@ -311,6 +311,76 @@
     </div>
   </div>
 
+  <!-- Submit Official Argument Modal -->
+  <div class="modal-backdrop hidden" id="argumentModal" role="dialog" aria-modal="true" aria-labelledby="argumentModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow" id="argBillBadge">EQUAL-VOICE OFFICIAL ARGUMENT</span>
+          <h3 id="argumentModalTitle">Submit an Official Argument on This Bill</h3>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="argumentModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin:0;">
+          Bills affect states and communities across party lines. We invite bill sponsors, opposing lawmakers, state
+          coalitions, and impacted organizations on <strong>both sides</strong> to submit concise, attributed arguments
+          with equal space (up to 600 characters). Our platform remains strictly neutral.
+        </p>
+
+        <form id="argumentForm" class="compose-box">
+          <div class="signer-row">
+            <div class="field">
+              <label for="argSideSelect">Position on This Bill *</label>
+              <select id="argSideSelect" required>
+                <option value="for">Argument FOR this bill</option>
+                <option value="against">Argument AGAINST this bill</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="argRegionInput">State or Region Affected</label>
+              <input type="text" id="argRegionInput" placeholder="e.g., Texas, Gulf Coast, Rural States, Nationwide" />
+            </div>
+          </div>
+
+          <div class="signer-row">
+            <div class="field">
+              <label for="argSubmitterInput">Lawmaker Office, Coalition, or Organization *</label>
+              <input type="text" id="argSubmitterInput" placeholder="e.g., Office of Rep. ..., Texas Civic Coalition" required />
+            </div>
+            <div class="field">
+              <label for="argEmailInput">Verification Email (kept private, never published)</label>
+              <input type="email" id="argEmailInput" placeholder="press@office.gov or contact@org.org" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="argStatementInput">Official Argument (max 600 characters — equal space for both sides) *</label>
+            <textarea
+              id="argStatementInput"
+              rows="4"
+              maxlength="600"
+              placeholder="State the core case for or against this bill and how it impacts states, taxpayers, or constituents..."
+              required
+            ></textarea>
+            <span class="muted" id="argCharCount" style="font-size:0.76rem;">0 / 600 characters</span>
+          </div>
+
+          <div class="field">
+            <label for="argSourceUrlInput">Supporting Primary Source or Official Statement Link (optional)</label>
+            <input type="url" id="argSourceUrlInput" placeholder="https://..." />
+          </div>
+
+          <div class="compose-actions">
+            <button type="submit" class="btn btn-primary" id="submitArgBtn">Submit Official Argument for Verification</button>
+          </div>
+          <p class="form-feedback hidden" id="argFormError"></p>
+          <p class="copy-toast hidden" id="argFormSuccess"></p>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <script src="/app.js" type="module"></script>
 </body>
 </html>

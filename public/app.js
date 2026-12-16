@@ -1,6 +1,7 @@
 const state = {
   bills: [],
   spotlightBills: [],
+  submittedArguments: [],
   courses: [],
   states: [],
   senateRoster: [],
@@ -75,6 +76,22 @@ const videoModal = document.getElementById('videoModal');
 const videoModalTitle = document.getElementById('videoModalTitle');
 const chamberVideoFrame = document.getElementById('chamberVideoFrame');
 const videoDirectLinks = document.getElementById('videoDirectLinks');
+
+// Submit Official Argument Modal refs
+const argumentModal = document.getElementById('argumentModal');
+const argBillBadge = document.getElementById('argBillBadge');
+const argumentModalTitle = document.getElementById('argumentModalTitle');
+const argumentForm = document.getElementById('argumentForm');
+const argSideSelect = document.getElementById('argSideSelect');
+const argRegionInput = document.getElementById('argRegionInput');
+const argSubmitterInput = document.getElementById('argSubmitterInput');
+const argEmailInput = document.getElementById('argEmailInput');
+const argStatementInput = document.getElementById('argStatementInput');
+const argCharCount = document.getElementById('argCharCount');
+const argSourceUrlInput = document.getElementById('argSourceUrlInput');
+const argFormError = document.getElementById('argFormError');
+const argFormSuccess = document.getElementById('argFormSuccess');
+let activeArgumentBill = null;
 
 const CHAMBER_STREAMS = {
   House: {
@@ -635,28 +652,59 @@ function renderBills() {
 
             ${
               bill.argumentsFor?.length || bill.argumentsAgainst?.length
-                ? `
+                ? (() => {
+                    const submittedFor = state.submittedArguments.filter((a) => a.billId === bill.id && a.side === 'for');
+                    const submittedAgainst = state.submittedArguments.filter(
+                      (a) => a.billId === bill.id && a.side === 'against'
+                    );
+                    const renderSubmitted = (items) =>
+                      items
+                        .map(
+                          (item) => `
+                        <li class="submitted-arg-item">
+                          <span class="submitted-arg-meta">Submitted: ${escapeHtml(item.submitterName)} (${escapeHtml(
+                            item.stateOrRegion
+                          )}) • Pending Verification</span>
+                          “${escapeHtml(item.statement)}”
+                          ${
+                            item.sourceUrl
+                              ? ` <a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">Source ↗</a>`
+                              : ''
+                          }
+                        </li>`
+                        )
+                        .join('');
+
+                    return `
             <div class="both-sides-box">
               <div class="both-sides-header">
-                <h4>Both Sides of the Debate</h4>
-                <span class="neutral-tag">Neutral summary from committee reports &amp; floor debate — you decide</span>
+                <h4>Both Sides of the Debate (Cross-Party &amp; State Impact)</h4>
+                <div class="both-sides-actions">
+                  <span class="neutral-tag">Strictly neutral — you decide</span>
+                  <button type="button" class="submit-arg-btn" data-submit-arg="${escapeHtml(bill.id)}">
+                    + Submit Official Argument
+                  </button>
+                </div>
               </div>
               <div class="both-sides-grid">
                 <div class="side-col">
                   <h5>Arguments For (Supporters)</h5>
                   <ul>
                     ${(bill.argumentsFor || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
+                    ${renderSubmitted(submittedFor)}
                   </ul>
                 </div>
                 <div class="side-col">
                   <h5>Arguments Against (Critics)</h5>
                   <ul>
                     ${(bill.argumentsAgainst || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
+                    ${renderSubmitted(submittedAgainst)}
                   </ul>
                 </div>
               </div>
             </div>
-            `
+            `;
+                  })()
                 : ''
             }
 
@@ -706,6 +754,24 @@ function renderBills() {
   billsContainer.querySelectorAll('[data-watch-chamber]').forEach((btn) => {
     btn.addEventListener('click', () => openVideoModal(btn.getAttribute('data-watch-chamber')));
   });
+
+  billsContainer.querySelectorAll('[data-submit-arg]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bill = state.bills.find((b) => b.id === btn.getAttribute('data-submit-arg'));
+      if (bill) openArgumentModal(bill);
+    });
+  });
+}
+
+function openArgumentModal(bill) {
+  activeArgumentBill = bill;
+  argBillBadge.textContent = `${bill.chamber.toUpperCase()} • ${bill.billNumber}`;
+  argumentModalTitle.textContent = `Submit an Official Argument on ${bill.billNumber}`;
+  argFormError.classList.add('hidden');
+  argFormSuccess.classList.add('hidden');
+  argumentForm.reset();
+  argCharCount.textContent = '0 / 600 characters';
+  argumentModal.classList.remove('hidden');
 }
 
 function renderCoursesDirectory() {
@@ -1097,7 +1163,53 @@ document.querySelectorAll('[data-close-modal]').forEach((btn) => {
   });
 });
 
-[contactModal, courseModal, videoModal].forEach((backdrop) => {
+argStatementInput.addEventListener('input', () => {
+  argCharCount.textContent = `${argStatementInput.value.length} / 600 characters`;
+});
+
+argumentForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!activeArgumentBill) return;
+  argFormError.classList.add('hidden');
+  argFormSuccess.classList.add('hidden');
+
+  try {
+    const res = await fetch('/api/arguments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        billId: activeArgumentBill.id,
+        billNumber: activeArgumentBill.billNumber,
+        side: argSideSelect.value,
+        submitterName: argSubmitterInput.value.trim(),
+        stateOrRegion: argRegionInput.value.trim(),
+        contactEmail: argEmailInput.value.trim(),
+        statement: argStatementInput.value.trim(),
+        sourceUrl: argSourceUrlInput.value.trim()
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      argFormError.textContent = data.error || 'Could not submit argument.';
+      argFormError.classList.remove('hidden');
+      return;
+    }
+
+    if (data.argument) {
+      state.submittedArguments.unshift(data.argument);
+      renderBills();
+    }
+    argFormSuccess.textContent = data.message || 'Official argument submitted!';
+    argFormSuccess.classList.remove('hidden');
+    argumentForm.reset();
+    argCharCount.textContent = '0 / 600 characters';
+  } catch (err) {
+    argFormError.textContent = `Submission error: ${err.message}`;
+    argFormError.classList.remove('hidden');
+  }
+});
+
+[contactModal, courseModal, videoModal, argumentModal].forEach((backdrop) => {
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) {
       if (backdrop === videoModal) closeVideoModal();
@@ -1110,6 +1222,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     contactModal.classList.add('hidden');
     courseModal.classList.add('hidden');
+    argumentModal.classList.add('hidden');
     closeVideoModal();
   }
 });
@@ -1176,19 +1289,22 @@ setupSpotlightCarouselDrag();
 // Boot
 async function init() {
   try {
-    const [billsRes, coursesRes, statesRes, spotlightRes] = await Promise.all([
+    const [billsRes, coursesRes, statesRes, spotlightRes, argsRes] = await Promise.all([
       fetch('/api/bills'),
       fetch('/api/courses'),
       fetch('/api/states'),
-      fetch('/api/spotlight')
+      fetch('/api/spotlight'),
+      fetch('/api/arguments')
     ]);
     const billsData = await billsRes.json();
     const coursesData = await coursesRes.json();
     const statesData = await statesRes.json();
     const spotlightData = await spotlightRes.json();
+    const argsData = await argsRes.json();
 
     state.bills = billsData.bills || [];
     state.spotlightBills = spotlightData.topBills || [];
+    state.submittedArguments = argsData.arguments || [];
     state.courses = coursesData.courses || [];
     state.states = statesData.states || [];
     state.senateRoster = statesData.senateRoster || [];

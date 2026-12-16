@@ -8,6 +8,7 @@ import { US_STATES, STATE_SENATORS, getRepresentativesByState } from './data/rep
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const SUBMISSIONS_FILE = path.join(__dirname, 'data', 'submitted-arguments.json');
 
 // Minimal .env loader (zero external dependencies)
 async function loadEnv() {
@@ -374,6 +375,44 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
+async function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > 50_000) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function loadSubmittedArguments() {
+  try {
+    const raw = await fs.readFile(SUBMISSIONS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveSubmittedArgument(entry) {
+  const list = await loadSubmittedArguments();
+  list.unshift(entry);
+  await fs.writeFile(SUBMISSIONS_FILE, JSON.stringify(list, null, 2), 'utf8');
+  return entry;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -421,6 +460,59 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/courses') {
       return sendJson(res, 200, { courses: COURSES });
+    }
+
+    if (pathname === '/api/arguments' && req.method === 'GET') {
+      const billId = reqUrl.searchParams.get('billId') || '';
+      const all = await loadSubmittedArguments();
+      const filtered = billId ? all.filter((a) => a.billId === billId) : all;
+      // Strip private verification email before returning publicly
+      const publicItems = filtered.map(({ contactEmail, ...pub }) => pub);
+      return sendJson(res, 200, { arguments: publicItems });
+    }
+
+    if (pathname === '/api/arguments' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const billId = String(body.billId || '').trim();
+      const billNumber = String(body.billNumber || '').trim();
+      const side = body.side === 'against' ? 'against' : body.side === 'for' ? 'for' : '';
+      const submitterName = String(body.submitterName || '').trim();
+      const stateOrRegion = String(body.stateOrRegion || '').trim();
+      const contactEmail = String(body.contactEmail || '').trim();
+      const statement = String(body.statement || '').trim();
+      const sourceUrl = String(body.sourceUrl || '').trim();
+
+      if (!billId || !side || !submitterName || !statement) {
+        return sendJson(res, 400, {
+          error: 'Please fill out your position (For/Against), office or organization name, and argument statement.'
+        });
+      }
+      if (statement.length > 600) {
+        return sendJson(res, 400, {
+          error: 'Official arguments are limited to 600 characters so both sides receive equal space.'
+        });
+      }
+
+      const record = await saveSubmittedArgument({
+        id: `arg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        billId,
+        billNumber,
+        side,
+        submitterName,
+        stateOrRegion: stateOrRegion || 'Nationwide',
+        contactEmail,
+        statement,
+        sourceUrl: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : '',
+        status: 'pending_verification',
+        submittedAt: new Date().toISOString()
+      });
+
+      const { contactEmail: _omit, ...publicRecord } = record;
+      return sendJson(res, 201, {
+        ok: true,
+        message: 'Thank you! Your official argument has been received for non-partisan verification.',
+        argument: publicRecord
+      });
     }
 
     if (pathname === '/api/representatives') {

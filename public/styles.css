@@ -913,6 +913,47 @@ body {
   font-weight: 600;
 }
 
+.both-sides-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.submit-arg-btn {
+  border: 1px solid var(--accent);
+  background: #ffffff;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.submit-arg-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.submitted-arg-item {
+  background: #f8fafc;
+  border: 1px solid #dbeafe;
+  border-radius: 6px;
+  padding: 6px 8px;
+  list-style: none;
+  margin-left: -17px;
+  margin-top: 8px;
+}
+
+.submitted-arg-meta {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+
 .both-sides-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

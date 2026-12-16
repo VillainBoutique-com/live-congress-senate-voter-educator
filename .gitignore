@@ -6,6 +6,9 @@
 node_modules/
 npm-debug.log*
 
+# Runtime submitted arguments data
+data/submitted-arguments.json
+
 # OS / Editor files
 .DS_Store
 Thumbs.db
