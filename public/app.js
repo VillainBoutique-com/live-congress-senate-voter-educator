@@ -88,6 +88,7 @@ const argSubmitterInput = document.getElementById('argSubmitterInput');
 const argEmailInput = document.getElementById('argEmailInput');
 const argStatementInput = document.getElementById('argStatementInput');
 const argCharCount = document.getElementById('argCharCount');
+const argPhotoUrlInput = document.getElementById('argPhotoUrlInput');
 const argSourceUrlInput = document.getElementById('argSourceUrlInput');
 const argFormError = document.getElementById('argFormError');
 const argFormSuccess = document.getElementById('argFormSuccess');
@@ -668,26 +669,45 @@ function renderBills() {
               const submittedNo = state.submittedArguments.filter(
                 (a) => a.billId === bill.id && (a.side === 'against' || a.side === 'repNo' || a.side === 'demNo')
               );
+              const getInitials = (name) => {
+                const cleaned = String(name || '')
+                  .replace(/^(rep\.|sen\.|del\.|office of)\s+/i, '')
+                  .replace(/\(.*?\)/g, '')
+                  .trim();
+                const parts = cleaned.split(/\s+/).filter(Boolean);
+                if (!parts.length) return 'US';
+                return (parts[0][0] + (parts[parts.length - 1]?.[0] || '')).toUpperCase();
+              };
+
               const renderGovComments = (items, sideLabel) => {
                 if (!items.length) {
-                  return `<p class="gov-comment-empty">No official <code>.gov</code> comments posted for <strong>${sideLabel}</strong> yet. Any U.S. Representative or Senator with a verified <code>.gov</code> email can comment unfiltered.</p>`;
+                  return `<p class="gov-comment-empty">No official <code>.gov</code> comments posted for <strong>${sideLabel}</strong> yet. Any U.S. Representative, Senator, or official <code>.gov</code> office can comment unfiltered.</p>`;
                 }
                 return `<ul class="gov-comment-list">${items
                   .map(
                     (item) => `
                   <li class="submitted-arg-item">
-                    <div class="submitted-arg-meta">
-                      <span>${escapeHtml(item.submitterName)} • ${escapeHtml(item.stateOrRegion)}</span>
-                      <span class="gov-badge">.${escapeHtml(item.verifiedDomain || 'gov')} • Unfiltered</span>
+                    <div class="gov-avatar-wrap" aria-hidden="true">
+                      ${
+                        item.photoUrl
+                          ? `<img src="${escapeHtml(item.photoUrl)}" alt="${escapeHtml(item.submitterName)}" loading="lazy" />`
+                          : escapeHtml(getInitials(item.submitterName))
+                      }
                     </div>
-                    <p class="gov-comment-text">${escapeHtml(item.statement)}</p>
-                    ${
-                      item.sourceUrl
-                        ? `<a class="source-link" style="margin-top:6px;padding:3px 8px;font-size:0.75rem;" href="${escapeHtml(
-                            item.sourceUrl
-                          )}" target="_blank" rel="noopener noreferrer">Official Source ↗</a>`
-                        : ''
-                    }
+                    <div class="gov-comment-content">
+                      <div class="submitted-arg-meta">
+                        <span>${escapeHtml(item.submitterName)} • ${escapeHtml(item.stateOrRegion)}</span>
+                        <span class="gov-badge">Official .${escapeHtml(item.verifiedDomain || 'gov')}</span>
+                      </div>
+                      <p class="gov-comment-text">${escapeHtml(item.statement)}</p>
+                      ${
+                        item.sourceUrl
+                          ? `<a class="source-link" style="margin-top:6px;padding:3px 8px;font-size:0.75rem;" href="${escapeHtml(
+                              item.sourceUrl
+                            )}" target="_blank" rel="noopener noreferrer">Official Source ↗</a>`
+                          : ''
+                      }
+                    </div>
                   </li>`
                   )
                   .join('')}</ul>`;
@@ -1204,6 +1224,7 @@ argumentForm.addEventListener('submit', async (e) => {
         stateOrRegion: argRegionInput.value.trim(),
         contactEmail: argEmailInput.value.trim(),
         statement: argStatementInput.value.trim(),
+        photoUrl: argPhotoUrlInput.value.trim(),
         sourceUrl: argSourceUrlInput.value.trim()
       })
     });

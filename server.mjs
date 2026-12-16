@@ -481,6 +481,7 @@ const server = http.createServer(async (req, res) => {
       const contactEmail = String(body.contactEmail || '').trim().toLowerCase();
       const statement = String(body.statement || '').trim();
       const sourceUrl = String(body.sourceUrl || '').trim();
+      const photoUrl = String(body.photoUrl || '').trim();
 
       if (!billId || !side || !submitterName || !statement || !contactEmail) {
         return sendJson(res, 400, {
@@ -508,6 +509,7 @@ const server = http.createServer(async (req, res) => {
         stateOrRegion: stateOrRegion || 'U.S. Congress',
         contactEmail,
         verifiedDomain: emailDomain,
+        photoUrl: /^https?:\/\//i.test(photoUrl) ? photoUrl : '',
         statement,
         sourceUrl: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : '',
         status: 'pending_verification',
