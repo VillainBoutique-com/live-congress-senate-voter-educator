@@ -1506,8 +1506,35 @@ body {
 .rep-info {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
+}
+
+.rep-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rep-mini-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid #c9a227;
+  background: linear-gradient(135deg, #0f172a, #1d4ed8);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.rep-bio {
+  margin: 4px 0 0;
+  font-size: 0.77rem;
+  color: #475569;
+  line-height: 1.4;
 }
 
 .email-headers-preview {

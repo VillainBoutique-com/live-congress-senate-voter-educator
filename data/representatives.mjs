@@ -272,6 +272,23 @@ function makeOfficeEmail(name, chamber, stateCode, districtLabel) {
   return `${distSlug}.office@mail.house.gov`;
 }
 
+function buildOfficialBio({ name, chamber, party, stateName, district }) {
+  const partyWord =
+    party === 'D' ? 'Democratic' : party === 'R' ? 'Republican' : party === 'I' ? 'Independent' : '';
+  const cleanName = name.replace(/^(Sen\.|Rep\.|Del\.)\s+/i, '').trim();
+
+  if (chamber === 'Senate') {
+    const partyPhrase = partyWord ? ` (${partyWord})` : '';
+    return `Serving the people of ${stateName} in the United States Senate${partyPhrase}, ${name} holds one of the nation’s highest public trusts—representing ${stateName} families, communities, and local priorities on federal legislation, national oversight, and constitutional governance.`;
+  }
+
+  if (district === 'DC-AL') {
+    return `Dedicated to representing the residents of the District of Columbia in the U.S. House of Representatives, ${cleanName} champions local community priorities, public service, and constituent advocacy on Capitol Hill.`;
+  }
+
+  return `Serving the constituents of ${district} in the United States House of Representatives, this office is entrusted with bringing the voices, needs, and values of ${stateName} communities directly to the House floor and federal policymaking.`;
+}
+
 export function getRepresentativesByState(stateCode, chamber = 'All') {
   const st = String(stateCode || '').toUpperCase();
   const stateInfo = US_STATES.find((s) => s.code === st);
@@ -288,7 +305,14 @@ export function getRepresentativesByState(stateCode, chamber = 'All') {
     district: `${st} (Statewide)`,
     phone: s.phone,
     email: makeOfficeEmail(s.name, 'Senate', st),
-    contactUrl: s.contactUrl
+    contactUrl: s.contactUrl,
+    bio: buildOfficialBio({
+      name: s.name,
+      chamber: 'Senate',
+      party: s.party,
+      stateName: stateInfo.name,
+      district: `${st} (Statewide)`
+    })
   }));
 
   const seatCount = stateInfo.houseSeats || 1;
@@ -310,7 +334,14 @@ export function getRepresentativesByState(stateCode, chamber = 'All') {
       district: shortDist,
       phone: '(202) 225-3121',
       email: makeOfficeEmail(repName, 'House', st, shortDist),
-      contactUrl: `https://www.house.gov/representatives#state-${stateInfo.name.toLowerCase().replace(/\s+/g, '-')}`
+      contactUrl: `https://www.house.gov/representatives#state-${stateInfo.name.toLowerCase().replace(/\s+/g, '-')}`,
+      bio: buildOfficialBio({
+        name: repName,
+        chamber: 'House',
+        party: 'House Office',
+        stateName: stateInfo.name,
+        district: shortDist
+      })
     };
   });
 

@@ -980,6 +980,16 @@ function renderRepresentatives() {
   if (!visible.length) {
     repsGrid.innerHTML = '<div class="muted">No matching representatives found for this selection.</div>';
   } else {
+    const initialsForRep = (name) => {
+      const cleaned = String(name || '')
+        .replace(/^(sen\.|rep\.|del\.|u\.s\.\s+representative\s+—)\s+/i, '')
+        .replace(/\(.*?\)/g, '')
+        .trim();
+      const parts = cleaned.split(/\s+/).filter(Boolean);
+      if (!parts.length) return 'US';
+      return (parts[0][0] + (parts[parts.length - 1]?.[0] || '')).toUpperCase();
+    };
+
     repsGrid.innerHTML = visible
       .map((rep) => {
         const checked = state.selectedRepIds.has(rep.id);
@@ -987,9 +997,15 @@ function renderRepresentatives() {
           <label class="rep-card ${checked ? 'selected' : ''}" data-rep-card="${escapeHtml(rep.id)}">
             <input type="checkbox" class="rep-checkbox" data-toggle-rep="${escapeHtml(rep.id)}" ${checked ? 'checked' : ''} />
             <div class="rep-info">
-              <span class="rep-name">${escapeHtml(rep.name)}</span>
-              <span class="rep-sub">${escapeHtml(rep.role)} • ${escapeHtml(rep.party)} • ${escapeHtml(rep.district)}</span>
-              <span class="rep-sub">${escapeHtml(rep.phone)}</span>
+              <div class="rep-card-head">
+                <span class="rep-mini-avatar" aria-hidden="true">${escapeHtml(initialsForRep(rep.name))}</span>
+                <div>
+                  <span class="rep-name" style="display:block;">${escapeHtml(rep.name)}</span>
+                  <span class="rep-sub">${escapeHtml(rep.role)} • ${escapeHtml(rep.party)} • ${escapeHtml(rep.district)}</span>
+                </div>
+              </div>
+              ${rep.bio ? `<p class="rep-bio">${escapeHtml(rep.bio)}</p>` : ''}
+              <span class="rep-sub">Office: ${escapeHtml(rep.phone)}</span>
             </div>
           </label>
         `;
