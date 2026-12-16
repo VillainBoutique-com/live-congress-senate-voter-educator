@@ -10,23 +10,25 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SUBMISSIONS_FILE = path.join(__dirname, 'data', 'submitted-arguments.json');
 
-// Minimal .env loader (zero external dependencies)
+// Minimal .env loader (zero external dependencies; supports both .env and Windows .env.txt)
 async function loadEnv() {
-  try {
-    const raw = await fs.readFile(path.join(__dirname, '.env'), 'utf8');
-    for (const line of raw.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const idx = trimmed.indexOf('=');
-      if (idx === -1) continue;
-      const key = trimmed.slice(0, idx).trim();
-      const val = trimmed.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
-      if (key && !(key in process.env)) {
-        process.env[key] = val;
+  for (const filename of ['.env', '.env.txt']) {
+    try {
+      const raw = await fs.readFile(path.join(__dirname, filename), 'utf8');
+      for (const line of raw.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const idx = trimmed.indexOf('=');
+        if (idx === -1) continue;
+        const key = trimmed.slice(0, idx).trim();
+        const val = trimmed.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+        if (key && !(key in process.env)) {
+          process.env[key] = val;
+        }
       }
+    } catch {
+      // file is optional
     }
-  } catch {
-    // .env is optional
   }
 }
 

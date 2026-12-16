@@ -1,5 +1,6 @@
 # Environment variables (keep API keys private)
 .env
+.env.txt
 .env.local
 
 # Dependencies & logs
