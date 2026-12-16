@@ -457,8 +457,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`Live Congress & Senate Voter Educator running at http://localhost:${PORT}`);
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Live Congress & Senate Voter Educator running on http://0.0.0.0:${PORT}`);
   console.log(
     CONGRESS_API_KEY
       ? 'Congress.gov API key detected: live legislative sync enabled.'

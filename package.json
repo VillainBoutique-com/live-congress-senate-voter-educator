@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Non-partisan live U.S. House and Senate voting countdown, neutral bill summaries, official source documents, linked short courses, and representative contact tool.",
   "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "start": "node server.mjs",
     "dev": "node --watch server.mjs"
