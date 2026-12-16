@@ -619,6 +619,12 @@ function renderBills() {
               <p>${escapeHtml(bill.plainEnglishBrief)}</p>
             </div>
 
+            ${
+              bill.currentLaw
+                ? `<div class="current-law-box"><strong>What Current Law Does:</strong> ${escapeHtml(bill.currentLaw)}</div>`
+                : ''
+            }
+
             <div class="provisions-box">
               <h4>Key Provisions &amp; What This Vote Changes</h4>
               <ul class="provisions-list">
@@ -626,6 +632,33 @@ function renderBills() {
               </ul>
               ${bill.fiscalImpact ? `<div class="fiscal-note"><strong>Estimated Fiscal Impact:</strong> ${escapeHtml(bill.fiscalImpact)}</div>` : ''}
             </div>
+
+            ${
+              bill.argumentsFor?.length || bill.argumentsAgainst?.length
+                ? `
+            <div class="both-sides-box">
+              <div class="both-sides-header">
+                <h4>Both Sides of the Debate</h4>
+                <span class="neutral-tag">Neutral summary from committee reports &amp; floor debate — you decide</span>
+              </div>
+              <div class="both-sides-grid">
+                <div class="side-col">
+                  <h5>Arguments For (Supporters)</h5>
+                  <ul>
+                    ${(bill.argumentsFor || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
+                  </ul>
+                </div>
+                <div class="side-col">
+                  <h5>Arguments Against (Critics)</h5>
+                  <ul>
+                    ${(bill.argumentsAgainst || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
+                  </ul>
+                </div>
+              </div>
+            </div>
+            `
+                : ''
+            }
 
             <div class="two-col-meta">
               <div class="sources-box">
