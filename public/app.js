@@ -661,71 +661,68 @@ function renderBills() {
               ${bill.fiscalImpact ? `<div class="fiscal-note"><strong>Estimated Fiscal Impact:</strong> ${escapeHtml(bill.fiscalImpact)}</div>` : ''}
             </div>
 
-            ${
-              bill.argumentsFor?.length || bill.argumentsAgainst?.length
-                ? (() => {
-                    const submittedYes = state.submittedArguments.filter(
-                      (a) => a.billId === bill.id && (a.side === 'for' || a.side === 'repYes' || a.side === 'demYes')
-                    );
-                    const submittedNo = state.submittedArguments.filter(
-                      (a) => a.billId === bill.id && (a.side === 'against' || a.side === 'repNo' || a.side === 'demNo')
-                    );
-                    const renderSubmitted = (items) =>
-                      items
-                        .map(
-                          (item) => `
-                        <li class="submitted-arg-item">
-                          <span class="submitted-arg-meta">Submitted: ${escapeHtml(item.submitterName)} (${escapeHtml(
-                            item.stateOrRegion
-                          )}) • Pending .gov Verification</span>
-                          “${escapeHtml(item.statement)}”
-                          ${
+            ${(() => {
+              const submittedYes = state.submittedArguments.filter(
+                (a) => a.billId === bill.id && (a.side === 'for' || a.side === 'repYes' || a.side === 'demYes')
+              );
+              const submittedNo = state.submittedArguments.filter(
+                (a) => a.billId === bill.id && (a.side === 'against' || a.side === 'repNo' || a.side === 'demNo')
+              );
+              const renderGovComments = (items, sideLabel) => {
+                if (!items.length) {
+                  return `<p class="gov-comment-empty">No official <code>.gov</code> comments posted for <strong>${sideLabel}</strong> yet. Any U.S. Representative or Senator with a verified <code>.gov</code> email can comment unfiltered.</p>`;
+                }
+                return `<ul class="gov-comment-list">${items
+                  .map(
+                    (item) => `
+                  <li class="submitted-arg-item">
+                    <div class="submitted-arg-meta">
+                      <span>${escapeHtml(item.submitterName)} • ${escapeHtml(item.stateOrRegion)}</span>
+                      <span class="gov-badge">.${escapeHtml(item.verifiedDomain || 'gov')} • Unfiltered</span>
+                    </div>
+                    <p class="gov-comment-text">${escapeHtml(item.statement)}</p>
+                    ${
+                      item.sourceUrl
+                        ? `<a class="source-link" style="margin-top:6px;padding:3px 8px;font-size:0.75rem;" href="${escapeHtml(
                             item.sourceUrl
-                              ? ` <a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">Source ↗</a>`
-                              : ''
-                          }
-                        </li>`
-                        )
-                        .join('');
+                          )}" target="_blank" rel="noopener noreferrer">Official Source ↗</a>`
+                        : ''
+                    }
+                  </li>`
+                  )
+                  .join('')}</ul>`;
+              };
 
-                    return `
+              return `
             <div class="both-sides-box">
               <div class="both-sides-header">
-                <h4>Arguments — YES vs. NO (Unfiltered .gov Statements)</h4>
+                <h4>Official .gov Comment Section (YES / NO — Unfiltered)</h4>
                 <div class="both-sides-actions">
-                  <span class="neutral-tag">Verified .gov statements posted as-is — human reviewed</span>
+                  <span class="neutral-tag">Only verified .gov emails can comment</span>
                   <button type="button" class="submit-arg-btn" data-submit-arg="${escapeHtml(bill.id)}">
-                    + Submit .gov Statement
+                    + Comment (.gov Only)
                   </button>
                 </div>
               </div>
               <div class="both-sides-grid">
                 <div class="side-col">
                   <div class="quad-header">
-                    <h5>Arguments for YES</h5>
+                    <h5>YES Comments (${submittedYes.length})</h5>
                     <span class="quad-pill quad-yes">YES</span>
                   </div>
-                  <ul>
-                    ${(bill.argumentsFor || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
-                    ${renderSubmitted(submittedYes)}
-                  </ul>
+                  ${renderGovComments(submittedYes, 'YES')}
                 </div>
                 <div class="side-col">
                   <div class="quad-header">
-                    <h5>Arguments for NO</h5>
+                    <h5>NO Comments (${submittedNo.length})</h5>
                     <span class="quad-pill quad-no">NO</span>
                   </div>
-                  <ul>
-                    ${(bill.argumentsAgainst || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
-                    ${renderSubmitted(submittedNo)}
-                  </ul>
+                  ${renderGovComments(submittedNo, 'NO')}
                 </div>
               </div>
             </div>
             `;
-                  })()
-                : ''
-            }
+            })()}
 
             <div class="two-col-meta">
               <div class="sources-box">

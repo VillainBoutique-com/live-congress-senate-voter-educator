@@ -357,8 +357,15 @@
               <input type="text" id="argSubmitterInput" placeholder="e.g., Rep. Jane Doe (TX-7) or Sen. John Smith (OH)" required />
             </div>
             <div class="field">
-              <label for="argEmailInput">Official .gov Email (verified by human, never published)</label>
-              <input type="email" id="argEmailInput" placeholder="press@mail.house.gov or press@senate.gov" />
+              <label for="argEmailInput">Official .gov Email * (required, never published)</label>
+              <input
+                type="email"
+                id="argEmailInput"
+                placeholder="press@mail.house.gov or press@senate.gov"
+                pattern="^[^\s@]+@[^\s@]+\.[gG][oO][vV]$"
+                title="Must be an official .gov email address (e.g., @mail.house.gov or @senate.gov)"
+                required
+              />
             </div>
           </div>
 

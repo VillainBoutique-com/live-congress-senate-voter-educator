@@ -475,33 +475,39 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const billId = String(body.billId || '').trim();
       const billNumber = String(body.billNumber || '').trim();
-      const allowedSides = new Set(['repYes', 'repNo', 'demYes', 'demNo', 'for', 'against']);
-      const side = allowedSides.has(body.side) ? body.side : '';
+      const side = body.side === 'against' ? 'against' : body.side === 'for' ? 'for' : '';
       const submitterName = String(body.submitterName || '').trim();
       const stateOrRegion = String(body.stateOrRegion || '').trim();
-      const contactEmail = String(body.contactEmail || '').trim();
+      const contactEmail = String(body.contactEmail || '').trim().toLowerCase();
       const statement = String(body.statement || '').trim();
       const sourceUrl = String(body.sourceUrl || '').trim();
 
-      if (!billId || !side || !submitterName || !statement) {
+      if (!billId || !side || !submitterName || !statement || !contactEmail) {
         return sendJson(res, 400, {
-          error: 'Please fill out your position (For/Against), office or organization name, and argument statement.'
+          error: 'Please choose YES or NO and enter your Name/Office, official .gov email, and comment.'
+        });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.gov$/i.test(contactEmail)) {
+        return sendJson(res, 403, {
+          error: 'Only official .gov email addresses (such as @mail.house.gov or @senate.gov) can comment in this section.'
         });
       }
       if (statement.length > 600) {
         return sendJson(res, 400, {
-          error: 'Official arguments are limited to 600 characters so both sides receive equal space.'
+          error: 'Comments are limited to 600 characters so both sides receive equal space.'
         });
       }
 
+      const emailDomain = contactEmail.split('@')[1] || 'gov';
       const record = await saveSubmittedArgument({
         id: `arg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         billId,
         billNumber,
         side,
         submitterName,
-        stateOrRegion: stateOrRegion || 'Nationwide',
+        stateOrRegion: stateOrRegion || 'U.S. Congress',
         contactEmail,
+        verifiedDomain: emailDomain,
         statement,
         sourceUrl: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : '',
         status: 'pending_verification',
@@ -511,7 +517,7 @@ const server = http.createServer(async (req, res) => {
       const { contactEmail: _omit, ...publicRecord } = record;
       return sendJson(res, 201, {
         ok: true,
-        message: 'Thank you! Your official argument has been received for non-partisan verification.',
+        message: 'Comment received! Pending human verification of your official .gov email.',
         argument: publicRecord
       });
     }
