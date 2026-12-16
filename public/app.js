@@ -80,6 +80,7 @@ const senderNameInput = document.getElementById('senderNameInput');
 const senderCountyInput = document.getElementById('senderCountyInput');
 const messageSubject = document.getElementById('messageSubject');
 const messageBody = document.getElementById('messageBody');
+const hpWebsiteInput = document.getElementById('hpWebsiteInput');
 const formattedBodyPreview = document.getElementById('formattedBodyPreview');
 const sendDirectEmailBtn = document.getElementById('sendDirectEmailBtn');
 const openMailtoBtn = document.getElementById('openMailtoBtn');
@@ -1724,10 +1725,12 @@ async function sendDirectConstituentEmail() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        billId: state.activeBill?.id || '',
         to: [primary.email],
         cc: ccList,
         subject: messageSubject.value.trim(),
-        text: buildFormattedMessageBody()
+        text: buildFormattedMessageBody(),
+        website_url: hpWebsiteInput?.value || ''
       })
     });
     const data = await res.json();

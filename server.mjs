@@ -1,4 +1,5 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,9 +48,134 @@ const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const RESEND_API_KEY = (process.env.RESEND_API_KEY || '').trim();
 const GOVINFO_API_KEY = (process.env.GOVINFO_API_KEY || '').trim();
 const RESEND_FROM_EMAIL = (
-  process.env.RESEND_FROM_EMAIL || "Know What You're Voting For <statements@knowwhatyourvotingfor.com>"
+  process.env.RESEND_FROM_EMAIL || "Know What You're Voting For <constituents@mail.knowwhatyourvotingfor.com>"
 ).trim();
+const MAX_DAILY_EMAILS = Number(process.env.MAX_DAILY_EMAILS || 80);
 const INBOUND_WEBHOOK_SECRET = (process.env.INBOUND_WEBHOOK_SECRET || '').trim();
+
+// Multi-layer anti-abuse state for POST /api/send-constituent-email
+const emailRateState = {
+  byIp: new Map(),       // ip -> [timestamps]
+  byCookie: new Map(),   // cookieId -> [timestamps]
+  byKeyBill: new Map(),  // `${ip|cookie}:${billKey}` -> timestamp
+  byContentHash: new Map(), // sha256 -> timestamp
+  globalDay: []          // [timestamps in last 24h]
+};
+
+function getClientIp(req) {
+  const cf = req.headers['cf-connecting-ip'];
+  if (cf) return String(cf).trim();
+  const xff = req.headers['x-forwarded-for'];
+  if (xff) return String(xff).split(',')[0].trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function parseCookies(req) {
+  const out = {};
+  const header = String(req.headers.cookie || '');
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function pruneOlderThan(arr, cutoffMs) {
+  return arr.filter((ts) => ts >= cutoffMs);
+}
+
+function isAllowedCongressRecipient(addr) {
+  return /^[^\s@]+@([a-z0-9-]+\.)?(senate|house)\.gov$/i.test(String(addr || '').trim());
+}
+
+function checkAndRecordEmailQuota({ ip, cookieId, billKey, text }) {
+  const now = Date.now();
+  const oneHourAgo = now - 60 * 60 * 1000;
+  const oneDayAgo = now - 24 * 60 * 60 * 1000;
+
+  // 1. Global daily circuit breaker (protects Resend quota)
+  emailRateState.globalDay = pruneOlderThan(emailRateState.globalDay, oneDayAgo);
+  if (emailRateState.globalDay.length >= MAX_DAILY_EMAILS) {
+    return {
+      allowed: false,
+      status: 429,
+      error: 'Daily direct-send limit reached on our server. Please use "Open in Email App" or "Copy Full Email" instead!'
+    };
+  }
+
+  // 2. Per-IP limits (3/hour, 10/day)
+  const ipTimes = pruneOlderThan(emailRateState.byIp.get(ip) || [], oneDayAgo);
+  const ipLastHour = ipTimes.filter((ts) => ts >= oneHourAgo);
+  if (ipLastHour.length >= 3) {
+    return {
+      allowed: false,
+      status: 429,
+      error: 'Rate limit reached (max 3 direct emails per hour). Please wait a bit or use "Open in Email App".'
+    };
+  }
+  if (ipTimes.length >= 10) {
+    return {
+      allowed: false,
+      status: 429,
+      error: 'Daily limit reached (max 10 direct emails per day). You can still use "Open in Email App" or official web forms.'
+    };
+  }
+
+  // 3. Per-cookie browser limits (3/hour, 10/day)
+  const cookieTimes = pruneOlderThan(emailRateState.byCookie.get(cookieId) || [], oneDayAgo);
+  const cookieLastHour = cookieTimes.filter((ts) => ts >= oneHourAgo);
+  if (cookieLastHour.length >= 3 || cookieTimes.length >= 10) {
+    return {
+      allowed: false,
+      status: 429,
+      error: 'You have reached your recent direct-email limit. Please try again later or use "Open in Email App".'
+    };
+  }
+
+  // 4. One direct email per bill per user per 24h
+  if (billKey) {
+    const ipBillTs = emailRateState.byKeyBill.get(`ip:${ip}:${billKey}`) || 0;
+    const ckBillTs = emailRateState.byKeyBill.get(`ck:${cookieId}:${billKey}`) || 0;
+    if (ipBillTs >= oneDayAgo || ckBillTs >= oneDayAgo) {
+      return {
+        allowed: false,
+        status: 429,
+        error: 'You already sent a direct email on this bill within the last 24 hours. To follow up, use "Open in Email App" or the office web form.'
+      };
+    }
+  }
+
+  // 5. Duplicate message flood guard
+  const contentHash = crypto.createHash('sha256').update(text.toLowerCase().replace(/\s+/g, ' ').trim()).digest('hex');
+  const dupTs = emailRateState.byContentHash.get(contentHash) || 0;
+  if (dupTs >= oneDayAgo) {
+    return {
+      allowed: false,
+      status: 429,
+      error: 'This exact message was already sent recently. Please write a personal message in your own words.'
+    };
+  }
+
+  // Commit record
+  return {
+    allowed: true,
+    record() {
+      emailRateState.globalDay.push(now);
+      ipTimes.push(now);
+      cookieTimes.push(now);
+      emailRateState.byIp.set(ip, ipTimes);
+      emailRateState.byCookie.set(cookieId, cookieTimes);
+      if (billKey) {
+        emailRateState.byKeyBill.set(`ip:${ip}:${billKey}`, now);
+        emailRateState.byKeyBill.set(`ck:${cookieId}:${billKey}`, now);
+      }
+      emailRateState.byContentHash.set(contentHash, now);
+    }
+  };
+}
 
 let aiBriefCache = {};
 try {
@@ -476,11 +602,12 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    ...extraHeaders
   });
   res.end(body);
 }
@@ -540,20 +667,75 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/send-constituent-email' && req.method === 'POST') {
+      const cookies = parseCookies(req);
+      let cookieId = cookies.kwyvf_cid;
+      const setCookieHeader = {};
+      if (!cookieId || cookieId.length < 16) {
+        cookieId = crypto.randomBytes(16).toString('hex');
+        setCookieHeader['Set-Cookie'] = `kwyvf_cid=${cookieId}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`;
+      }
+
       if (!RESEND_API_KEY) {
-        return sendJson(res, 503, {
-          error: 'Direct email sending is not configured yet (add RESEND_API_KEY). Use Open Email Draft or Copy instead.'
-        });
+        return sendJson(
+          res,
+          503,
+          {
+            error: 'Direct email sending is not configured yet (add RESEND_API_KEY). Use Open Email Draft or Copy instead.'
+          },
+          setCookieHeader
+        );
       }
 
       const body = await readJsonBody(req);
-      const to = Array.isArray(body.to) ? body.to.filter(Boolean) : body.to ? [String(body.to)] : [];
-      const cc = Array.isArray(body.cc) ? body.cc.filter(Boolean) : [];
+
+      // Bot honeypot check (invisible field that real humans leave empty)
+      if (String(body.website_url || '').trim() !== '') {
+        return sendJson(res, 400, { error: 'Automated spam submission rejected.' }, setCookieHeader);
+      }
+
+      const to = Array.isArray(body.to) ? body.to.map((e) => String(e).trim()).filter(Boolean) : body.to ? [String(body.to).trim()] : [];
+      const cc = Array.isArray(body.cc) ? body.cc.map((e) => String(e).trim()).filter(Boolean) : [];
+      const allRecipients = [...to, ...cc];
       const subject = String(body.subject || '').trim();
       const text = String(body.text || '').trim();
+      const billKey = String(body.billId || subject.slice(0, 40)).trim().toLowerCase();
 
       if (!to.length || !subject || !text) {
-        return sendJson(res, 400, { error: 'Please select at least one representative and write your message.' });
+        return sendJson(res, 400, { error: 'Please select at least one representative and write your message.' }, setCookieHeader);
+      }
+      if (text.length < 20 || text.length > 3500) {
+        return sendJson(
+          res,
+          400,
+          { error: 'Please write a genuine message between 20 and 3,500 characters.' },
+          setCookieHeader
+        );
+      }
+      if (allRecipients.length > 10) {
+        return sendJson(
+          res,
+          400,
+          { error: 'To prevent spam, direct send is limited to 10 representatives per email (use "Open in Email App" for larger lists).' },
+          setCookieHeader
+        );
+      }
+      if (!allRecipients.every(isAllowedCongressRecipient)) {
+        return sendJson(
+          res,
+          403,
+          { error: 'Direct send only delivers to official U.S. House (.house.gov) and U.S. Senate (.senate.gov) addresses.' },
+          setCookieHeader
+        );
+      }
+
+      const quota = checkAndRecordEmailQuota({
+        ip: getClientIp(req),
+        cookieId,
+        billKey,
+        text
+      });
+      if (!quota.allowed) {
+        return sendJson(res, quota.status, { error: quota.error }, setCookieHeader);
       }
 
       const resApi = await fetch('https://api.resend.com/emails', {
@@ -573,17 +755,28 @@ const server = http.createServer(async (req, res) => {
 
       const resJson = await resApi.json().catch(() => ({}));
       if (!resApi.ok) {
-        return sendJson(res, resApi.status, {
-          error: resJson?.message || 'Email delivery failed — check domain verification in Resend.',
-          detail: resJson
-        });
+        return sendJson(
+          res,
+          resApi.status,
+          {
+            error: resJson?.message || 'Email delivery failed — verify your sending subdomain in Resend.',
+            detail: resJson
+          },
+          setCookieHeader
+        );
       }
 
-      return sendJson(res, 200, {
-        ok: true,
-        id: resJson.id || null,
-        message: 'Your constituent email has been sent!'
-      });
+      quota.record();
+      return sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          id: resJson.id || null,
+          message: 'Your constituent email has been sent!'
+        },
+        setCookieHeader
+      );
     }
 
     if (pathname === '/api/states') {

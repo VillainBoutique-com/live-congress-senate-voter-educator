@@ -250,6 +250,12 @@
               ></textarea>
             </div>
 
+            <!-- Invisible anti-bot honeypot -->
+            <div class="sr-only" aria-hidden="true">
+              <label for="hpWebsiteInput">Leave this field blank</label>
+              <input type="text" id="hpWebsiteInput" name="website_url" tabindex="-1" autocomplete="off" />
+            </div>
+
             <div class="formatted-preview-box">
               <span class="formatted-preview-label">Preview of how your message will read:</span>
               <pre id="formattedBodyPreview" class="formatted-preview-text"></pre>
