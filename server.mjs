@@ -36,6 +36,7 @@ await loadEnv();
 
 const PORT = Number(process.env.PORT || 3000);
 const CONGRESS_API_KEY = (process.env.CONGRESS_API_KEY || '').trim();
+const INBOUND_WEBHOOK_SECRET = (process.env.INBOUND_WEBHOOK_SECRET || '').trim();
 
 let billsCache = { fetchedAt: 0, source: 'curated', items: null };
 const CACHE_TTL_MS = 15 * 60 * 1000;
@@ -462,6 +463,77 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/courses') {
       return sendJson(res, 200, { courses: COURSES });
+    }
+
+    if (pathname === '/api/inbound-email' && req.method === 'POST') {
+      // Optional shared-secret header check for Cloudflare Email Workers / Resend Inbound
+      if (INBOUND_WEBHOOK_SECRET) {
+        const provided = req.headers['x-webhook-secret'] || reqUrl.searchParams.get('secret') || '';
+        if (provided !== INBOUND_WEBHOOK_SECRET) {
+          return sendJson(res, 401, { error: 'Invalid webhook secret.' });
+        }
+      }
+
+      const body = await readJsonBody(req);
+      const fromRaw = String(body.from || body.sender || '').trim();
+      const emailMatch = fromRaw.match(/([^\s<>"]+@[^\s<>"]+\.gov)/i);
+      if (!emailMatch) {
+        return sendJson(res, 403, {
+          error: 'Ignored: only official .gov email senders are accepted at statements@knowwhatyourvotingfor.com.'
+        });
+      }
+
+      const senderEmail = emailMatch[1].toLowerCase();
+      const senderName =
+        fromRaw.replace(/<[^>]+>/, '').replace(/"/g, '').trim() ||
+        senderEmail.split('@')[0];
+      const subject = String(body.subject || '').trim();
+      const textBody = String(body.text || body.body || '').trim();
+
+      // Parse bill number (e.g., H.R. 8070, S. 1141, HR 8070) and YES/NO from subject or opening line
+      const combinedHeader = `${subject}\n${textBody.slice(0, 160)}`;
+      const billMatch = combinedHeader.match(/\b(H\.?\s*R\.?|S\.?|H\.?\s*Res\.?|S\.?\s*Res\.?)\s*(\d+)\b/i);
+      const normalizedBillNum = billMatch
+        ? `${billMatch[1].replace(/\s+/g, '').toUpperCase().replace(/^HR$/, 'H.R.').replace(/^S$/, 'S.')} ${billMatch[2]}`
+        : '';
+
+      const side = /\b(NO|NAY|OPPOSE|AGAINST)\b/i.test(subject)
+        ? 'against'
+        : /\b(YES|YEA|SUPPORT|FOR)\b/i.test(subject)
+          ? 'for'
+          : '';
+
+      if (!normalizedBillNum || !side || !textBody) {
+        return sendJson(res, 422, {
+          error: 'Could not auto-file: please include the bill number (e.g., H.R. 8070) and YES or NO in the subject line.',
+          parsed: { senderEmail, normalizedBillNum, side }
+        });
+      }
+
+      // Match against current live/curated bills
+      const { bills } = await fetchLiveCongressBills();
+      const cleanKey = (s) => String(s || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+      const matchedBill = bills.find((b) => cleanKey(b.billNumber) === cleanKey(normalizedBillNum));
+      const billId = matchedBill ? matchedBill.id : `bill-${cleanKey(normalizedBillNum)}`;
+
+      const record = await saveSubmittedArgument({
+        id: `gov-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        billId,
+        billNumber: matchedBill?.billNumber || normalizedBillNum,
+        side,
+        submitterName: senderName,
+        stateOrRegion: senderEmail.includes('senate.gov') ? 'U.S. Senate' : 'U.S. House',
+        contactEmail: senderEmail,
+        verifiedDomain: senderEmail.split('@')[1] || 'gov',
+        photoUrl: '',
+        statement: textBody.slice(0, 600),
+        sourceUrl: '',
+        status: 'verified_gov_email',
+        submittedAt: new Date().toISOString()
+      });
+
+      const { contactEmail: _omit, ...publicRecord } = record;
+      return sendJson(res, 201, { ok: true, filedUnder: publicRecord.billNumber, argument: publicRecord });
     }
 
     if (pathname === '/api/arguments' && req.method === 'GET') {

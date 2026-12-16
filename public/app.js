@@ -106,7 +106,7 @@ function updateArgDirectEmailLink() {
   const label = argSideSelect.value === 'against' ? 'NO Argument' : 'YES Argument';
   const subject = `Official ${label}: ${activeArgumentBill.billNumber}`;
   const body = `Bill: ${activeArgumentBill.billNumber} (${activeArgumentBill.title})\nPosition: ${label}\nRepresentative / Senator Name:\nParty & State / District:\n\nUnfiltered Statement (up to 600 characters):\n`;
-  argDirectEmailBtn.href = `mailto:arguments@knowwhatyourvotingfor.com?subject=${encodeURIComponent(
+  argDirectEmailBtn.href = `mailto:statements@knowwhatyourvotingfor.com?subject=${encodeURIComponent(
     subject
   )}&body=${encodeURIComponent(body)}`;
 }
