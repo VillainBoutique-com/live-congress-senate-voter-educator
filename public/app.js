@@ -1,3 +1,18 @@
+const STORAGE_KEY = 'lcv_voter_state_v2';
+const SIGNER_STORAGE_KEY = 'lcv_voter_signer_v1';
+const THEME_STORAGE_KEY = 'kwyvf_theme';
+const SAVED_BILLS_KEY = 'kwyvf_saved_bills_v1';
+
+function loadSavedBillIds() {
+  try {
+    const raw = localStorage.getItem(SAVED_BILLS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+}
+
 const state = {
   bills: [],
   spotlightBills: [],
@@ -8,18 +23,18 @@ const state = {
   chamber: 'All',
   topic: 'All',
   query: '',
+  debateView: 'both',
   currentBillId: null,
   activeBill: null,
   selectedStateCode: '',
   repsList: [],
   repFilter: '',
-  selectedRepIds: new Set()
+  selectedRepIds: new Set(),
+  savedBillIds: loadSavedBillIds()
 };
 
-const STORAGE_KEY = 'lcv_voter_state_v2';
-const SIGNER_STORAGE_KEY = 'lcv_voter_signer_v1';
-
 // DOM refs
+const homeLogoLink = document.getElementById('homeLogoLink');
 const homeView = document.getElementById('homeView');
 const billDetailView = document.getElementById('billDetailView');
 const spotlightGrid = document.getElementById('spotlightGrid');
@@ -28,6 +43,8 @@ const carouselPrevBtn = document.getElementById('carouselPrevBtn');
 const carouselNextBtn = document.getElementById('carouselNextBtn');
 const billsContainer = document.getElementById('billsContainer');
 const coursesGrid = document.getElementById('coursesGrid');
+const guidesSection = document.getElementById('guidesSection');
+const trendingList = document.getElementById('trendingList');
 const topicPills = document.getElementById('topicPills');
 const searchInput = document.getElementById('searchInput');
 const quickStateSelect = document.getElementById('quickStateSelect');
@@ -38,6 +55,8 @@ const statHouse = document.getElementById('statHouse');
 const statSenate = document.getElementById('statSenate');
 const savedStateLabel = document.getElementById('savedStateLabel');
 const openLocationBtn = document.getElementById('openLocationBtn');
+const themeToggleBtn = document.getElementById('themeToggleBtn');
+const socialToast = document.getElementById('socialToast');
 
 // Contact Modal refs
 const contactModal = document.getElementById('contactModal');
@@ -103,7 +122,147 @@ const argSourceUrlInput = document.getElementById('argSourceUrlInput');
 const argFormError = document.getElementById('argFormError');
 const argFormSuccess = document.getElementById('argFormSuccess');
 const argDirectEmailBtn = document.getElementById('argDirectEmailBtn');
+
 let activeArgumentBill = null;
+let toastTimer = null;
+
+// Theme Helpers
+function applyTheme(theme) {
+  const isDark = theme === 'dark';
+  if (isDark) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+  }
+  if (themeToggleBtn) {
+    themeToggleBtn.textContent = isDark ? 'PRINT' : 'NIGHT';
+    themeToggleBtn.title = isDark ? 'Switch to Print Edition (Light)' : 'Switch to Night Edition (Dark)';
+    themeToggleBtn.setAttribute('aria-label', themeToggleBtn.title);
+  }
+}
+
+function initTheme() {
+  let saved = 'light';
+  try {
+    saved = localStorage.getItem(THEME_STORAGE_KEY) || 'light';
+  } catch {
+    saved = 'light';
+  }
+  applyTheme(saved);
+}
+
+function toggleTheme() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const next = isDark ? 'light' : 'dark';
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
+  applyTheme(next);
+}
+
+initTheme();
+
+// UI Helpers
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function verifiedBadgeSvg(type = 'gov') {
+  const fill = type === 'senate' ? '#0a0a0a' : '#e50914';
+  return `<svg class="verified-icon" viewBox="0 0 24 24" aria-label="Verified official .gov office"><circle cx="12" cy="12" r="10" fill="${fill}"/><path d="M9.8 15.8L6.5 12.5l1.4-1.4 1.9 1.9 5.3-5.3 1.4 1.4-6.7 6.7z" fill="#ffffff"/></svg>`;
+}
+
+function formatRelativeTime(iso) {
+  const ms = new Date(iso).getTime();
+  if (Number.isNaN(ms)) return 'recently';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h`;
+  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function showSocialToast(message) {
+  if (!socialToast) return;
+  socialToast.textContent = message;
+  socialToast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    socialToast.classList.add('hidden');
+  }, 2200);
+}
+
+function persistSavedBills() {
+  try {
+    localStorage.setItem(SAVED_BILLS_KEY, JSON.stringify([...state.savedBillIds]));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function toggleSaveBill(billId) {
+  if (!billId) return;
+  if (state.savedBillIds.has(billId)) {
+    state.savedBillIds.delete(billId);
+    showSocialToast('Removed from Saved');
+  } else {
+    state.savedBillIds.add(billId);
+    showSocialToast('Saved to your bookmarks');
+  }
+  persistSavedBills();
+
+  if (state.currentBillId === billId) {
+    const bill = state.bills.find((b) => b.id === billId);
+    if (bill) renderBillDetailPage(bill);
+  } else {
+    renderBills();
+  }
+}
+
+async function shareBillUrl(bill) {
+  const urlObj = new URL(window.location.href);
+  urlObj.searchParams.set('bill', bill.id);
+  const shareUrl = urlObj.toString();
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: `${bill.billNumber}: ${bill.title}`,
+        text: `Check out the live vote countdown and official .gov YES/NO debate for ${bill.billNumber}.`,
+        url: shareUrl
+      });
+      return;
+    } catch {
+      // Fall through to clipboard copy if cancelled or unsupported
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    showSocialToast('Link copied to clipboard');
+  } catch {
+    showSocialToast('Share URL ready in your address bar');
+  }
+}
+
+function getInitials(name) {
+  const cleaned = String(name || '')
+    .replace(/^(rep\.|sen\.|del\.|office of|u\.s\.\s+representative\s+—)\s+/i, '')
+    .replace(/\(.*?\)/g, '')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'US';
+  return (parts[0][0] + (parts[parts.length - 1]?.[0] || '')).toUpperCase();
+}
 
 function updateArgDirectEmailLink() {
   if (!activeArgumentBill || !argDirectEmailBtn) return;
@@ -160,15 +319,6 @@ function openVideoModal(chamber = 'House') {
 function closeVideoModal() {
   videoModal.classList.add('hidden');
   chamberVideoFrame.src = 'about:blank';
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 function formatDurationMs(diffMs) {
@@ -264,15 +414,41 @@ function renderWhoIsVotingHtml(bill, snap) {
     `;
   }
 
-  return `
-    <p class="rollcall-status-text">Floor voting window concluded — awaiting final clerk certification.</p>
-  `;
+  return `<p class="rollcall-status-text">Floor voting window concluded — awaiting final clerk certification.</p>`;
+}
+
+function getRepTimingSummary(bill, snap) {
+  const stCode = state.selectedStateCode;
+  if (!stCode) return '';
+  const stInfo = state.states.find((s) => s.code === stCode);
+  const now = Date.now();
+
+  if (bill.chamber === 'Senate') {
+    const mySenators = state.senateRoster
+      .map((s, idx) => ({ ...s, rank: idx + 1 }))
+      .filter((s) => s.state === stCode);
+    if (!mySenators.length) return '';
+    const total = state.senateRoster.length || 100;
+    const parts = mySenators.map((sen) => {
+      const offsetMs = ((sen.rank - 1) / total) * snap.durationMin * 60 * 1000;
+      const estMs = snap.startMs + offsetMs;
+      if (now >= estMs - 45000 && now < estMs + 45000) return `${sen.name} ON DECK`;
+      if (now >= estMs + 45000) return `${sen.name} cast (~${formatShortTime(estMs)})`;
+      return `${sen.name} ~${formatShortTime(estMs)}`;
+    });
+    return `⏱️ Your ${stInfo?.name || stCode} Senators: ${parts.join(' • ')}`;
+  }
+
+  if (snap.phase === 'voting_now') {
+    return `⏱️ Your ${stInfo?.name || stCode} House Rep window is open (${formatDurationMs(snap.remainingToCloseMs)} left)`;
+  }
+  return `⏱️ Your ${stInfo?.name || stCode} House Rep window: ${formatShortTime(snap.startMs)} – ${formatShortTime(snap.endMs)}`;
 }
 
 function renderYourRepTimingHtml(bill, snap) {
   const stCode = state.selectedStateCode;
   if (!stCode) {
-    return `<p class="rep-eta-prompt">Select <strong>Your State</strong> above to see approximately when your specific ${
+    return `<p class="rep-eta-prompt">Pick <strong>Your State</strong> on the left to see approximately when your ${
       bill.chamber === 'Senate' ? 'Senators' : 'House Representative'
     } will cast their vote.</p>`;
   }
@@ -303,7 +479,7 @@ function renderYourRepTimingHtml(bill, snap) {
               statusText = `Likely cast (~${formatShortTime(estMs)})`;
               isVoted = true;
             } else if (now >= estMs - 45000 && now < estMs + 45000) {
-              statusText = `ON DECK / VOTING NOW`;
+              statusText = 'ON DECK / VOTING NOW';
               isVoted = true;
             } else if (snap.phase === 'voting_now') {
               statusText = `Up in ~${formatDurationMs(estMs - now)} (~${formatShortTime(estMs)})`;
@@ -323,7 +499,6 @@ function renderYourRepTimingHtml(bill, snap) {
     `;
   }
 
-  // House bill: 15-minute electronic voting window for the user's state delegation
   const seats = stInfo?.houseSeats || 1;
   const label =
     seats === 1
@@ -356,16 +531,23 @@ function updateLiveTickers() {
 
     const timerEl = document.querySelector(`[data-timer-bill="${bill.id}"]`);
     const labelEl = document.querySelector(`[data-timer-label="${bill.id}"]`);
-    if (timerEl && labelEl) {
+    if (timerEl) {
       if (snap.phase === 'voting_now') {
-        labelEl.textContent = 'ROLL CALL CLOSES IN';
-        timerEl.textContent = formatDurationMs(snap.remainingToCloseMs);
+        if (labelEl) labelEl.textContent = 'LIVE FLOOR SESSION • CLOSES IN';
+        timerEl.textContent = labelEl
+          ? formatDurationMs(snap.remainingToCloseMs)
+          : `LIVE • ${formatDurationMs(snap.remainingToCloseMs)}`;
+        timerEl.classList.add('is-live');
       } else if (snap.phase === 'scheduled') {
-        labelEl.textContent = bill.chamber === 'House' ? 'HOUSE VOTE STARTS IN' : 'SENATE VOTE STARTS IN';
-        timerEl.textContent = formatDurationMs(snap.remainingToStartMs);
+        if (labelEl) labelEl.textContent = bill.chamber === 'House' ? 'HOUSE VOTE STARTS IN' : 'SENATE VOTE STARTS IN';
+        timerEl.textContent = labelEl
+          ? formatDurationMs(snap.remainingToStartMs)
+          : `IN ${formatDurationMs(snap.remainingToStartMs)}`;
+        timerEl.classList.remove('is-live');
       } else {
-        labelEl.textContent = 'FLOOR VOTE STATUS';
-        timerEl.textContent = 'VOTE CONCLUDED';
+        if (labelEl) labelEl.textContent = 'FLOOR STATUS';
+        timerEl.textContent = 'CONCLUDED';
+        timerEl.classList.remove('is-live');
       }
     }
 
@@ -375,14 +557,24 @@ function updateLiveTickers() {
     const repEtaEl = document.querySelector(`[data-rep-eta="${bill.id}"]`);
     if (repEtaEl) repEtaEl.innerHTML = renderYourRepTimingHtml(bill, snap);
 
+    const compactEtaEl = document.querySelector(`[data-compact-eta="${bill.id}"]`);
+    if (compactEtaEl) {
+      const etaText = getRepTimingSummary(bill, snap);
+      compactEtaEl.textContent = etaText;
+      compactEtaEl.classList.toggle('hidden', !etaText);
+    }
+
     const spotTimerEl = document.querySelector(`[data-spotlight-timer="${bill.id}"]`);
     if (spotTimerEl) {
       if (snap.phase === 'voting_now') {
-        spotTimerEl.textContent = `LIVE • ${formatDurationMs(snap.remainingToCloseMs)} left`;
+        spotTimerEl.textContent = `LIVE • ${formatDurationMs(snap.remainingToCloseMs)}`;
+        spotTimerEl.classList.add('is-live');
       } else if (snap.phase === 'scheduled') {
-        spotTimerEl.textContent = `Vote in ${formatDurationMs(snap.remainingToStartMs)}`;
+        spotTimerEl.textContent = `IN ${formatDurationMs(snap.remainingToStartMs)}`;
+        spotTimerEl.classList.remove('is-live');
       } else {
-        spotTimerEl.textContent = 'Vote Concluded';
+        spotTimerEl.textContent = 'CONCLUDED';
+        spotTimerEl.classList.remove('is-live');
       }
     }
   }
@@ -390,7 +582,7 @@ function updateLiveTickers() {
 
 function renderSpotlight() {
   if (!state.spotlightBills.length) {
-    spotlightGrid.innerHTML = '<div class="empty-state">No media spotlight data available yet.</div>';
+    spotlightGrid.innerHTML = '<div class="empty-state">No cover stories available yet.</div>';
     return;
   }
 
@@ -399,57 +591,43 @@ function renderSpotlight() {
       const fullBill = state.bills.find((b) => b.id === item.billId) || item;
       const snap = getRollCallSnapshot(fullBill);
       const isLiveNow = snap.phase === 'voting_now';
-      const isHouse = item.chamber === 'House';
+      const numLabel = String(idx + 1).padStart(2, '0');
+      const commentCount = state.submittedArguments.filter((a) => a.billId === item.billId).length;
       const timerText = isLiveNow
-        ? `LIVE • ${formatDurationMs(snap.remainingToCloseMs)} left`
+        ? `LIVE • ${formatDurationMs(snap.remainingToCloseMs)}`
         : snap.phase === 'scheduled'
-          ? `Vote in ${formatDurationMs(snap.remainingToStartMs)}`
-          : 'Vote Concluded';
-
-      const outletsHtml = (item.outlets || [])
-        .map(
-          (o) => `
-          <a class="media-outlet-link" href="${escapeHtml(o.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(o.headline)}">
-            <span class="outlet-badge">${escapeHtml(o.name)} (${escapeHtml(o.type)})</span>
-            <span class="outlet-headline">${escapeHtml(o.headline)}</span>
-          </a>
-        `
-        )
-        .join('');
+          ? `IN ${formatDurationMs(snap.remainingToStartMs)}`
+          : 'CONCLUDED';
 
       return `
-        <article class="spotlight-card rank-${idx + 1}">
+        <article class="spotlight-card" data-open-spotlight="${escapeHtml(item.billId)}">
           <div>
-            <div class="spotlight-top-row">
-              <span class="rank-pill">#${idx + 1} Most Covered</span>
-              <span class="spotlight-countdown ${isLiveNow ? 'is-live' : ''}" data-spotlight-timer="${escapeHtml(item.billId)}">
-                ${escapeHtml(timerText)}
-              </span>
+            <div class="spot-band">
+              <span class="spot-num">${numLabel}</span>
+              <div class="spot-band-meta">
+                <span class="spot-chamber">${escapeHtml(item.chamber)} • ${escapeHtml(item.billNumber)}</span>
+                <span class="spotlight-countdown ${isLiveNow ? 'is-live' : ''}" data-spotlight-timer="${escapeHtml(item.billId)}">
+                  ${escapeHtml(timerText)}
+                </span>
+              </div>
             </div>
-
-            <div class="bill-badges" style="margin-top:8px;margin-bottom:4px;">
-              <span class="badge ${isHouse ? 'badge-house' : 'badge-senate'}">${isHouse ? 'U.S. House' : 'U.S. Senate'}</span>
-              <span class="badge badge-billnum">${escapeHtml(item.billNumber)}</span>
+            <div class="spot-body">
+              <span class="mag-kicker">${escapeHtml(item.topicTag || 'CONGRESS')}</span>
+              <h3 class="spotlight-title">${escapeHtml(item.title)}</h3>
+              <p class="spotlight-why">${escapeHtml(item.whyInTheNews || '')}</p>
             </div>
-
-            <h3 class="spotlight-title">${escapeHtml(item.title)}</h3>
-            <p class="spotlight-why">${escapeHtml(item.whyInTheNews)}</p>
           </div>
 
-          <div style="display:grid;gap:8px;">
-            <div class="media-metrics">
-              <span class="media-metric-pill">📺 ${item.broadcastMentions} Broadcast Segments</span>
-              <span class="media-metric-pill">📰 ${item.articleCount} Mainstream Articles</span>
+          <div>
+            <div class="spotlight-meta">
+              ${item.broadcastMentions} TV SEGMENTS · ${item.articleCount} ARTICLES · ${commentCount} .GOV REPLIES
             </div>
-
-            <div class="media-outlets">${outletsHtml}</div>
-
             <div class="spotlight-actions">
-              <button type="button" class="btn btn-outline" data-jump-bill="${escapeHtml(item.billId)}">
-                Read Brief &amp; Text
+              <button type="button" class="btn btn-outline btn-sm" data-jump-bill="${escapeHtml(item.billId)}">
+                READ FEATURE →
               </button>
-              <button type="button" class="btn btn-primary" data-contact-bill="${escapeHtml(item.billId)}">
-                Contact Rep
+              <button type="button" class="btn btn-primary btn-sm" data-contact-bill="${escapeHtml(item.billId)}">
+                WRITE REP
               </button>
             </div>
           </div>
@@ -458,17 +636,56 @@ function renderSpotlight() {
     })
     .join('');
 
+  spotlightGrid.querySelectorAll('[data-open-spotlight]').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('button, a')) return;
+      openBillPage(card.getAttribute('data-open-spotlight'));
+    });
+  });
+
   spotlightGrid.querySelectorAll('[data-jump-bill]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       openBillPage(btn.getAttribute('data-jump-bill'));
     });
   });
 
   spotlightGrid.querySelectorAll('[data-contact-bill]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const bill = state.bills.find((b) => b.id === btn.getAttribute('data-contact-bill'));
       openContactModal(bill || null);
     });
+  });
+}
+
+function renderTrendingRail() {
+  if (!trendingList) return;
+  if (!state.spotlightBills.length) {
+    trendingList.innerHTML = '<p class="muted">No trending dispatches yet.</p>';
+    return;
+  }
+
+  trendingList.innerHTML = state.spotlightBills
+    .slice(0, 5)
+    .map((item, idx) => {
+      const numLabel = String(idx + 1).padStart(2, '0');
+      const commentCount = state.submittedArguments.filter((a) => a.billId === item.billId).length;
+      const isLive = item.voteState === 'voting_now';
+      return `
+        <button type="button" class="trending-row" data-trending-bill="${escapeHtml(item.billId)}">
+          <span class="trending-rank">${numLabel}</span>
+          <span>
+            <span class="trending-name">${escapeHtml(item.billNumber)} — ${escapeHtml(item.title)}</span>
+            <span class="trending-stats">${escapeHtml(item.chamber)}${isLive ? ' • LIVE NOW' : ''} · ${item.broadcastMentions} TV · ${commentCount} .GOV</span>
+          </span>
+        </button>
+      `;
+    })
+    .join('');
+
+  trendingList.querySelectorAll('[data-trending-bill]').forEach((btn) => {
+    btn.addEventListener('click', () => openBillPage(btn.getAttribute('data-trending-bill')));
   });
 }
 
@@ -495,7 +712,7 @@ function saveState(code) {
 function refreshStateSelectors() {
   const code = state.selectedStateCode;
   const match = state.states.find((s) => s.code === code);
-  savedStateLabel.textContent = match ? `State: ${match.name}` : 'Select Your State';
+  savedStateLabel.textContent = match ? `${match.code} REPS` : 'YOUR REPS';
   if (quickStateSelect.value !== code) quickStateSelect.value = code;
   if (stateSelect.value !== code) stateSelect.value = code;
 }
@@ -506,7 +723,7 @@ function populateStateDropdowns() {
     .join('');
 
   stateSelect.innerHTML = '<option value="">— Choose your state —</option>' + optionsHtml;
-  quickStateSelect.innerHTML = '<option value="">Your State (See When Your Reps Vote)</option>' + optionsHtml;
+  quickStateSelect.innerHTML = '<option value="">ALL STATES</option>' + optionsHtml;
 }
 
 function renderTopicPills() {
@@ -515,7 +732,7 @@ function renderTopicPills() {
     .map(
       (t) =>
         `<button type="button" class="topic-pill ${state.topic === t ? 'active' : ''}" data-topic="${escapeHtml(t)}">${escapeHtml(
-          t === 'All' ? 'All Subjects' : t
+          t === 'All' ? 'All Topics' : t
         )}</button>`
     )
     .join('');
@@ -532,7 +749,11 @@ function renderTopicPills() {
 function getFilteredBills() {
   const q = state.query.trim().toLowerCase();
   return state.bills.filter((bill) => {
-    if (state.chamber !== 'All' && bill.chamber !== state.chamber) return false;
+    if (state.chamber === 'Saved') {
+      if (!state.savedBillIds.has(bill.id)) return false;
+    } else if (state.chamber !== 'All' && bill.chamber !== state.chamber) {
+      return false;
+    }
     if (state.topic !== 'All' && bill.topicTag !== state.topic) return false;
     if (q) {
       const hay = [
@@ -552,6 +773,18 @@ function getFilteredBills() {
   });
 }
 
+function syncChamberTabs() {
+  document.querySelectorAll('.feed-tabs [data-chamber]').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-chamber') === state.chamber);
+  });
+}
+
+function setActiveNav(navKey) {
+  document.querySelectorAll('[data-nav]').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-nav') === navKey);
+  });
+}
+
 function openBillPage(billId, pushHistory = true) {
   const bill = state.bills.find((b) => b.id === billId);
   if (!bill) {
@@ -559,6 +792,7 @@ function openBillPage(billId, pushHistory = true) {
     return;
   }
   state.currentBillId = bill.id;
+  state.debateView = 'both';
   homeView.classList.add('hidden');
   billDetailView.classList.remove('hidden');
 
@@ -585,11 +819,50 @@ function closeBillPage(pushHistory = true) {
   renderBills();
 }
 
+function renderReplyCardHtml(item, side) {
+  const isYes = side === 'for';
+  return `
+    <article class="reply-card">
+      <div class="gov-avatar-wrap" aria-hidden="true">
+        ${
+          item.photoUrl
+            ? `<img src="${escapeHtml(item.photoUrl)}" alt="${escapeHtml(item.submitterName)}" loading="lazy" />`
+            : escapeHtml(getInitials(item.submitterName))
+        }
+      </div>
+      <div class="reply-main">
+        <div class="reply-meta">
+          <span class="reply-author">
+            ${escapeHtml(item.submitterName)}
+            ${verifiedBadgeSvg(item.verifiedDomain?.includes('senate') ? 'senate' : 'gov')}
+          </span>
+          <span class="quad-pill ${isYes ? 'quad-yes' : 'quad-no'}">${isYes ? 'VOTING YES' : 'VOTING NO'}</span>
+        </div>
+        <div class="reply-sub">
+          ${escapeHtml(item.stateOrRegion)} · @${escapeHtml(item.verifiedDomain || 'gov')} · ${escapeHtml(
+    formatRelativeTime(item.submittedAt)
+  )}
+        </div>
+        <p class="reply-text">“${escapeHtml(item.statement)}”</p>
+        <div class="reply-footer">
+          <span class="muted">Verified .gov Statement (Posted Unfiltered)</span>
+          ${
+            item.sourceUrl
+              ? `<a class="source-link" href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">Official Source ↗</a>`
+              : ''
+          }
+        </div>
+      </div>
+    </article>
+  `;
+}
+
 function renderBillDetailPage(bill) {
   const isHouse = bill.chamber === 'House';
   const snap = getRollCallSnapshot(bill);
   const isLiveNow = snap.phase === 'voting_now';
   const statusLive = isLiveNow || bill.voteStatus === 'On Floor Today';
+  const isSaved = state.savedBillIds.has(bill.id);
   const voteDate = new Date(bill.scheduledVoteAt).toLocaleString(undefined, {
     weekday: 'short',
     month: 'short',
@@ -599,7 +872,7 @@ function renderBillDetailPage(bill) {
   });
 
   const timerLabel = isLiveNow
-    ? 'ROLL CALL CLOSES IN'
+    ? 'LIVE FLOOR SESSION • CLOSES IN'
     : isHouse
       ? 'HOUSE VOTE STARTS IN'
       : 'SENATE VOTE STARTS IN';
@@ -607,13 +880,13 @@ function renderBillDetailPage(bill) {
     ? formatDurationMs(snap.remainingToCloseMs)
     : snap.phase === 'scheduled'
       ? formatDurationMs(snap.remainingToStartMs)
-      : 'VOTE CONCLUDED';
+      : 'CONCLUDED';
 
   const coursesHtml = (bill.relatedCourses || [])
     .map(
       (c) =>
         `<button type="button" class="course-chip" data-open-course="${escapeHtml(c.id)}">
-          📘 ${escapeHtml(c.title)} <span class="muted">(${escapeHtml(c.duration)})</span>
+          ${escapeHtml(c.title)} (${escapeHtml(c.duration)})
         </button>`
     )
     .join('');
@@ -625,195 +898,212 @@ function renderBillDetailPage(bill) {
     (a) => a.billId === bill.id && (a.side === 'against' || a.side === 'repNo' || a.side === 'demNo')
   );
 
-  const getInitials = (name) => {
-    const cleaned = String(name || '')
-      .replace(/^(rep\.|sen\.|del\.|office of)\s+/i, '')
-      .replace(/\(.*?\)/g, '')
-      .trim();
-    const parts = cleaned.split(/\s+/).filter(Boolean);
-    if (!parts.length) return 'US';
-    return (parts[0][0] + (parts[parts.length - 1]?.[0] || '')).toUpperCase();
-  };
+  const showYes = state.debateView === 'both' || state.debateView === 'yes';
+  const showNo = state.debateView === 'both' || state.debateView === 'no';
+  const singleCol = state.debateView !== 'both';
 
-  const renderGovComments = (items, sideLabel) => {
-    if (!items.length) {
-      return `<p class="gov-comment-empty">No official <code>.gov</code> comments posted for <strong>${sideLabel}</strong> yet. Any U.S. Representative, Senator, or official <code>.gov</code> office can comment unfiltered by emailing <strong>statements@knowwhatyourvotingfor.com</strong> or clicking <strong>+ Comment (.gov Only)</strong> above.</p>`;
-    }
-    return `<ul class="gov-comment-list">${items
-      .map(
-        (item) => `
-      <li class="submitted-arg-item">
-        <div class="gov-avatar-wrap" aria-hidden="true">
-          ${
-            item.photoUrl
-              ? `<img src="${escapeHtml(item.photoUrl)}" alt="${escapeHtml(item.submitterName)}" loading="lazy" />`
-              : escapeHtml(getInitials(item.submitterName))
-          }
-        </div>
-        <div class="gov-comment-content">
-          <div class="submitted-arg-meta">
-            <span>${escapeHtml(item.submitterName)} • ${escapeHtml(item.stateOrRegion)}</span>
-            <span class="gov-badge">Official .${escapeHtml(item.verifiedDomain || 'gov')}</span>
-          </div>
-          <p class="gov-comment-text">${escapeHtml(item.statement)}</p>
-          ${
-            item.sourceUrl
-              ? `<a class="source-link" style="margin-top:6px;padding:3px 8px;font-size:0.75rem;" href="${escapeHtml(
-                  item.sourceUrl
-                )}" target="_blank" rel="noopener noreferrer">Official Source ↗</a>`
-              : ''
-          }
-        </div>
-      </li>`
-      )
-      .join('')}</ul>`;
-  };
+  const yesContext = bill.argumentsFor || [];
+  const noContext = bill.argumentsAgainst || [];
 
   billDetailView.innerHTML = `
-    <div class="detail-topbar">
-      <button type="button" class="btn btn-outline" id="backToBillsBtn">← Back to All Bills</button>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-secondary" id="copyBillLinkBtn">🔗 Copy Shareable Link</button>
-        <button type="button" class="btn btn-primary" data-contact-bill="${escapeHtml(bill.id)}">
-          Contact Your Representative About This Bill
+    <div class="feature-topbar">
+      <button type="button" class="btn btn-outline btn-sm" id="backToBillsBtn">← FRONT PAGE</button>
+      <span class="mag-kicker">FEATURE DISPATCH // ${escapeHtml(bill.billNumber)}</span>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" class="btn btn-outline btn-sm" data-save-bill="${escapeHtml(bill.id)}">
+          ${isSaved ? 'SAVED ✓' : 'SAVE'}
         </button>
+        <button type="button" class="btn btn-outline btn-sm" id="copyBillLinkBtn">SHARE LINK</button>
       </div>
     </div>
 
-    <article class="detail-card">
-      <div class="bill-top">
-        <div>
-          <div class="bill-badges">
-            <span class="badge ${isHouse ? 'badge-house' : 'badge-senate'}">${isHouse ? 'U.S. House' : 'U.S. Senate'}</span>
-            <span class="badge badge-billnum">${escapeHtml(bill.billNumber)}</span>
-            <span class="badge ${statusLive ? 'badge-status-live' : 'badge-status-soon'}">${escapeHtml(
-              isLiveNow ? 'LIVE — VOTING NOW' : bill.voteStatus
-            )}</span>
-            <span class="badge badge-topic">${escapeHtml(bill.topicTag || bill.policyArea)}</span>
-          </div>
-          <h2 class="bill-title" style="font-size:1.45rem;">${escapeHtml(bill.title)}</h2>
-          <div class="bill-meta">
-            <strong>Sponsor:</strong> ${escapeHtml(bill.sponsor)} &nbsp;•&nbsp;
-            <strong>Status:</strong> ${escapeHtml(bill.status)}
-          </div>
-        </div>
-
-        <div class="countdown-box ${isLiveNow ? 'is-live' : ''}" aria-label="Vote countdown">
-          <span class="countdown-label" data-timer-label="${escapeHtml(bill.id)}">${escapeHtml(timerLabel)}</span>
-          <div class="countdown-timer" data-timer-bill="${escapeHtml(bill.id)}">${escapeHtml(timerValue)}</div>
-          <span class="countdown-sub">${isLiveNow ? 'Opened' : 'Target'}: ${escapeHtml(voteDate)}</span>
-        </div>
+    <header class="feature-header">
+      <div class="feature-meta-line">
+        <span class="badge ${isHouse ? 'badge-house' : 'badge-senate'}">${isHouse ? 'U.S. HOUSE' : 'U.S. SENATE'}</span>
+        <span class="badge badge-billnum">${escapeHtml(bill.billNumber)}</span>
+        <span class="badge ${statusLive ? 'badge-status-live' : 'badge-status-soon'}">${escapeHtml(
+          isLiveNow ? 'LIVE ON FLOOR' : bill.voteStatus
+        )}</span>
+        <span class="mag-kicker">${escapeHtml(bill.topicTag || bill.policyArea)}</span>
       </div>
 
-      <div class="rollcall-panel ${isLiveNow ? 'is-live' : ''}">
-        <div class="rollcall-col">
-          <h4>${isLiveNow ? '<span class="live-dot-inline"></span> Who Is Currently Voting' : 'Floor Roll-Call Schedule'}</h4>
-          <div data-who-voting="${escapeHtml(bill.id)}">${renderWhoIsVotingHtml(bill, snap)}</div>
+      <h1 class="feature-title">${escapeHtml(bill.title)}</h1>
+      <p class="feature-deck">${escapeHtml(bill.plainEnglishBrief)}</p>
+
+      <div class="feature-byline">
+        <span>SPONSOR: ${escapeHtml(bill.sponsor)}</span>
+        <span>•</span>
+        <span>STATUS: ${escapeHtml(bill.status)}</span>
+      </div>
+    </header>
+
+    <!-- Framed Live Floor Dispatch Box -->
+    <section class="feature-dispatch-box ${isLiveNow ? 'is-live' : ''}" aria-label="Live floor roll-call schedule">
+      <div class="dispatch-top">
+        <div>
+          <span class="mag-kicker" data-timer-label="${escapeHtml(bill.id)}">${escapeHtml(timerLabel)}</span>
+          <div class="countdown-timer ${isLiveNow ? 'is-live' : ''}" data-timer-bill="${escapeHtml(bill.id)}">${escapeHtml(timerValue)}</div>
+          <span class="muted">${isLiveNow ? 'Opened' : 'Target'}: ${escapeHtml(voteDate)}</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="watch-floor-btn" data-watch-chamber="${escapeHtml(bill.chamber)}">
-            📺 Watch Live ${isHouse ? 'House' : 'Senate'} Chamber Floor
+            WATCH LIVE ${isHouse ? 'HOUSE' : 'SENATE'} FLOOR
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" data-contact-bill="${escapeHtml(bill.id)}">
+            WRITE YOUR REP →
           </button>
         </div>
-        <div class="rollcall-col">
-          <h4>Approx. When Your Representative Votes</h4>
-          <div data-rep-eta="${escapeHtml(bill.id)}">${renderYourRepTimingHtml(bill, snap)}</div>
-        </div>
       </div>
-    </article>
 
-    <!-- Prominent Official .gov Comment Section -->
-    <section class="detail-comments-hero" aria-label="Official .gov comment section">
-      <div class="both-sides-header">
+      <div class="dispatch-grid">
         <div>
-          <h4 style="font-size:0.95rem;">Official .gov Lawmaker Debate — Left: YES | Right: NO</h4>
-          <span class="neutral-tag">Unfiltered statements from verified .gov offices — zero spin, you decide</span>
+          <span class="floor-context-label">WHO IS CURRENTLY VOTING</span>
+          <div data-who-voting="${escapeHtml(bill.id)}">${renderWhoIsVotingHtml(bill, snap)}</div>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" data-submit-arg="${escapeHtml(bill.id)}">
-          + Comment (.gov Only)
-        </button>
-      </div>
-      <div class="both-sides-grid">
-        <div class="side-col">
-          <div class="quad-header">
-            <h5>YES Comments (${submittedYes.length})</h5>
-            <span class="quad-pill quad-yes">YES</span>
-          </div>
-          ${renderGovComments(submittedYes, 'YES')}
-        </div>
-        <div class="side-col">
-          <div class="quad-header">
-            <h5>NO Comments (${submittedNo.length})</h5>
-            <span class="quad-pill quad-no">NO</span>
-          </div>
-          ${renderGovComments(submittedNo, 'NO')}
+        <div>
+          <span class="floor-context-label">WHEN YOUR REPRESENTATIVE VOTES</span>
+          <div data-rep-eta="${escapeHtml(bill.id)}">${renderYourRepTimingHtml(bill, snap)}</div>
         </div>
       </div>
     </section>
 
-    <!-- Plain-English Bill Breakdown & Primary Sources -->
-    <article class="detail-card">
-      <div class="detail-section-pad">
-        <div class="brief-box">
-          <h4>Plain-English Summary (Non-Partisan)</h4>
-          <p>${escapeHtml(bill.plainEnglishBrief)}</p>
+    <!-- Point / Counterpoint Spread ("ON THE RECORD") -->
+    <section class="on-record-spread" aria-label="On the record .gov lawmaker debate">
+      <div class="on-record-band">
+        <div>
+          <span class="mag-kicker">ON THE RECORD // VERIFIED .GOV STATEMENTS</span>
+          <h3>Senators &amp; Representatives in the Comments</h3>
         </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-submit-arg="${escapeHtml(bill.id)}">
+          + SUBMIT .GOV STATEMENT
+        </button>
+      </div>
 
+      <div class="debate-filter-bar" role="tablist" aria-label="Filter debate columns">
+        <button type="button" class="topic-pill ${state.debateView === 'both' ? 'active' : ''}" data-debate-view="both">SIDE-BY-SIDE SPREAD</button>
+        <button type="button" class="topic-pill ${state.debateView === 'yes' ? 'active' : ''}" data-debate-view="yes">YES COLUMN (${submittedYes.length})</button>
+        <button type="button" class="topic-pill ${state.debateView === 'no' ? 'active' : ''}" data-debate-view="no">NO COLUMN (${submittedNo.length})</button>
+      </div>
+
+      <div class="both-sides-grid ${singleCol ? 'single-col' : ''}">
         ${
-          bill.currentLaw
-            ? `<div class="current-law-box"><strong>What Current Law Does:</strong> ${escapeHtml(bill.currentLaw)}</div>`
+          showYes
+            ? `
+          <div class="side-col">
+            <div class="side-col-header is-yes">
+              <span>THE CASE FOR YES (${submittedYes.length} ON THE RECORD)</span>
+              <span class="quad-pill quad-yes">YES</span>
+            </div>
+            ${
+              submittedYes.length
+                ? `<div class="reply-list">${submittedYes.map((item) => renderReplyCardHtml(item, 'for')).join('')}</div>`
+                : `<p class="gov-comment-empty">No direct <code>.gov</code> YES statements yet. Any Member of Congress can email <strong>statements@knowwhatyourvotingfor.com</strong> or click <strong>+ SUBMIT .GOV STATEMENT</strong> to go on the record unfiltered.</p>`
+            }
+            ${
+              yesContext.length
+                ? `<div class="floor-context-block">
+                    <span class="floor-context-label">FROM THE FLOOR &amp; COMMITTEE RECORD (SUPPORTERS)</span>
+                    <ul class="floor-context-list">${yesContext.map((a) => `<li>${escapeHtml(a)}</li>`).join('')}</ul>
+                  </div>`
+                : ''
+            }
+          </div>
+        `
             : ''
         }
 
-        <div class="provisions-box">
-          <h4>Key Provisions &amp; What This Vote Changes</h4>
-          <ul class="provisions-list">
-            ${(bill.keyProvisions || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
-          </ul>
-          ${bill.fiscalImpact ? `<div class="fiscal-note"><strong>Estimated Fiscal Impact:</strong> ${escapeHtml(bill.fiscalImpact)}</div>` : ''}
+        ${
+          showNo
+            ? `
+          <div class="side-col">
+            <div class="side-col-header is-no">
+              <span>THE CASE FOR NO (${submittedNo.length} ON THE RECORD)</span>
+              <span class="quad-pill quad-no">NO</span>
+            </div>
+            ${
+              submittedNo.length
+                ? `<div class="reply-list">${submittedNo.map((item) => renderReplyCardHtml(item, 'against')).join('')}</div>`
+                : `<p class="gov-comment-empty">No direct <code>.gov</code> NO statements yet. Any Member of Congress can email <strong>statements@knowwhatyourvotingfor.com</strong> or click <strong>+ SUBMIT .GOV STATEMENT</strong> to go on the record unfiltered.</p>`
+            }
+            ${
+              noContext.length
+                ? `<div class="floor-context-block">
+                    <span class="floor-context-label">FROM THE FLOOR &amp; COMMITTEE RECORD (OPPONENTS)</span>
+                    <ul class="floor-context-list">${noContext.map((a) => `<li>${escapeHtml(a)}</li>`).join('')}</ul>
+                  </div>`
+                : ''
+            }
+          </div>
+        `
+            : ''
+        }
+      </div>
+    </section>
+
+    <!-- The Fine Print, Decoded -->
+    <section class="fine-print-section" aria-label="Legislative breakdown and primary sources">
+      <div>
+        <span class="mag-kicker">THE FINE PRINT, DECODED</span>
+        <h2 style="margin:2px 0 0;font-family:var(--font-serif);font-size:1.6rem;font-weight:900;">Primary Sources &amp; Legislative Text</h2>
+      </div>
+
+      ${
+        bill.currentLaw
+          ? `<div class="receipt-box"><h4>What Current Federal Law Does</h4><p>${escapeHtml(bill.currentLaw)}</p></div>`
+          : ''
+      }
+
+      <div class="receipt-box">
+        <h4>Key Provisions &amp; Statutory Changes</h4>
+        <ul class="provisions-list">
+          ${(bill.keyProvisions || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
+        </ul>
+        ${bill.fiscalImpact ? `<p style="margin-top:10px;"><strong>CBO / Fiscal Impact:</strong> ${escapeHtml(bill.fiscalImpact)}</p>` : ''}
+      </div>
+
+      <div class="fine-print-grid">
+        <div class="receipt-box">
+          <h4>Official Government Texts</h4>
+          <div class="source-links">
+            <a class="source-link" href="${escapeHtml(bill.officialSources.congressUrl)}" target="_blank" rel="noopener noreferrer">CONGRESS.GOV ↗</a>
+            <a class="source-link" href="${escapeHtml(bill.officialSources.fullTextUrl)}" target="_blank" rel="noopener noreferrer">FULL BILL TEXT ↗</a>
+            <a class="source-link" href="${escapeHtml(bill.officialSources.govInfoPdfUrl)}" target="_blank" rel="noopener noreferrer">GOVINFO PDF ↗</a>
+          </div>
+          <p class="muted" style="margin-top:10px;font-size:0.8rem;">${escapeHtml(bill.voteWindowNote || bill.officialSources.crsNote || '')}</p>
         </div>
 
-        <div class="two-col-meta">
-          <div class="sources-box">
-            <h4>Official Source Documents</h4>
-            <div class="source-links">
-              <a class="source-link" href="${escapeHtml(bill.officialSources.congressUrl)}" target="_blank" rel="noopener noreferrer">Congress.gov Record ↗</a>
-              <a class="source-link" href="${escapeHtml(bill.officialSources.fullTextUrl)}" target="_blank" rel="noopener noreferrer">Full Bill Text ↗</a>
-              <a class="source-link" href="${escapeHtml(bill.officialSources.govInfoPdfUrl)}" target="_blank" rel="noopener noreferrer">GovInfo PDFs ↗</a>
-            </div>
-            <p class="muted" style="margin-top:6px;">${escapeHtml(bill.voteWindowNote || bill.officialSources.crsNote || '')}</p>
-          </div>
-
-          <div class="courses-box">
-            <h4>Education on This Vote</h4>
-            <div class="course-chips">${coursesHtml || '<span class="muted">General legislative guide</span>'}</div>
-          </div>
+        <div class="receipt-box">
+          <h4>Primer Guides on This Subject</h4>
+          <div class="course-chips">${coursesHtml || '<span class="muted">General civic guide</span>'}</div>
         </div>
       </div>
 
       <div class="bill-contact-bar">
-        <div class="contact-prompt">
-          <strong>Would you like to share your opinion on ${escapeHtml(bill.billNumber)}?</strong>
-          <span>Pick your state, choose one or all representatives voting on this bill, and send with the subject pre-filled.</span>
+        <div>
+          <span class="mag-kicker">CONSTITUENT VOICE</span>
+          <strong style="display:block;font-family:var(--font-serif);font-size:1.25rem;margin-top:2px;">Write Your Delegation on ${escapeHtml(bill.billNumber)}</strong>
+          <span class="muted">Pick your state, select one or all representatives to CC, and send with the bill in the subject line.</span>
         </div>
-        <button type="button" class="btn btn-primary" data-contact-bill="${escapeHtml(bill.id)}">
-          Contact Your Representative About This Bill
+        <button type="button" class="btn btn-inverted" style="width:auto;" data-contact-bill="${escapeHtml(bill.id)}">
+          WRITE YOUR DELEGATION →
         </button>
       </div>
-    </article>
+    </section>
   `;
 
   document.getElementById('backToBillsBtn')?.addEventListener('click', () => closeBillPage(true));
-  document.getElementById('copyBillLinkBtn')?.addEventListener('click', async (e) => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      e.target.textContent = '✓ Link Copied!';
-      setTimeout(() => {
-        e.target.textContent = '🔗 Copy Shareable Link';
-      }, 2000);
-    } catch {
-      // ignore clipboard errors
-    }
+  document.getElementById('copyBillLinkBtn')?.addEventListener('click', () => shareBillUrl(bill));
+
+  billDetailView.querySelectorAll('[data-debate-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.debateView = btn.getAttribute('data-debate-view');
+      renderBillDetailPage(bill);
+    });
   });
 
+  billDetailView.querySelectorAll('[data-save-bill]').forEach((btn) => {
+    btn.addEventListener('click', () => toggleSaveBill(bill.id));
+  });
   billDetailView.querySelectorAll('[data-open-course]').forEach((btn) => {
     btn.addEventListener('click', () => openCourseModal(btn.getAttribute('data-open-course')));
   });
@@ -833,7 +1123,9 @@ function renderBills() {
 
   if (!filtered.length) {
     billsContainer.innerHTML =
-      '<div class="empty-state">No upcoming bills match your current filter. Try clearing your search or selecting All Chambers.</div>';
+      state.chamber === 'Saved'
+        ? '<div class="empty-state">No saved dispatches yet. Click SAVE on any bill to bookmark it here.</div>'
+        : '<div class="empty-state">No active bills match this filter. Try clearing your search or selecting ALL DESKS.</div>';
     return;
   }
 
@@ -842,71 +1134,69 @@ function renderBills() {
       const isHouse = bill.chamber === 'House';
       const snap = getRollCallSnapshot(bill);
       const isLiveNow = snap.phase === 'voting_now';
-      const statusLive = isLiveNow || bill.voteStatus === 'On Floor Today';
-      const voteDate = new Date(bill.scheduledVoteAt).toLocaleString(undefined, {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit'
-      });
-
-      const timerLabel = isLiveNow
-        ? 'ROLL CALL CLOSES IN'
-        : isHouse
-          ? 'HOUSE VOTE STARTS IN'
-          : 'SENATE VOTE STARTS IN';
+      const isSaved = state.savedBillIds.has(bill.id);
       const timerValue = isLiveNow
-        ? formatDurationMs(snap.remainingToCloseMs)
+        ? `LIVE • ${formatDurationMs(snap.remainingToCloseMs)}`
         : snap.phase === 'scheduled'
-          ? formatDurationMs(snap.remainingToStartMs)
-          : 'VOTE CONCLUDED';
+          ? `IN ${formatDurationMs(snap.remainingToStartMs)}`
+          : 'CONCLUDED';
 
-      const commentCount = state.submittedArguments.filter((a) => a.billId === bill.id).length;
+      const billArgs = state.submittedArguments.filter((a) => a.billId === bill.id);
+      const latestArg = billArgs[0];
+      const yesArgCount = billArgs.filter((a) => a.side === 'for' || a.side === 'repYes' || a.side === 'demYes').length;
+      const noArgCount = billArgs.filter((a) => a.side === 'against' || a.side === 'repNo' || a.side === 'demNo').length;
+      const etaText = getRepTimingSummary(bill, snap);
+
+      const pullQuoteHtml = latestArg
+        ? `
+          <blockquote class="story-pullquote">
+            <span class="story-pullquote-meta">ON THE RECORD // ${escapeHtml(latestArg.submitterName)} (${escapeHtml(
+            latestArg.side === 'against' || latestArg.side === 'repNo' || latestArg.side === 'demNo' ? 'NO' : 'YES'
+          )})</span>
+            “${escapeHtml(latestArg.statement)}”
+          </blockquote>
+        `
+        : bill.argumentsFor?.[0]
+          ? `
+          <blockquote class="story-pullquote">
+            <span class="story-pullquote-meta">FROM THE FLOOR DEBATE // YES VS. NO</span>
+            “${escapeHtml(bill.argumentsFor[0])}”
+          </blockquote>
+        `
+          : '';
 
       return `
-        <article class="bill-card-compact" id="bill-card-${escapeHtml(bill.id)}">
-          <div class="bill-top">
-            <div>
-              <div class="bill-badges">
-                <span class="badge ${isHouse ? 'badge-house' : 'badge-senate'}">${isHouse ? 'U.S. House' : 'U.S. Senate'}</span>
-                <span class="badge badge-billnum">${escapeHtml(bill.billNumber)}</span>
-                <span class="badge ${statusLive ? 'badge-status-live' : 'badge-status-soon'}">${escapeHtml(
-                  isLiveNow ? 'LIVE — VOTING NOW' : bill.voteStatus
-                )}</span>
-                <span class="badge badge-topic">${escapeHtml(bill.topicTag || bill.policyArea)}</span>
-              </div>
-              <button type="button" class="bill-title-link" data-open-bill="${escapeHtml(bill.id)}">
-                ${escapeHtml(bill.title)}
-              </button>
-              <div class="bill-meta">
-                <strong>Sponsor:</strong> ${escapeHtml(bill.sponsor)} &nbsp;•&nbsp;
-                <strong>Status:</strong> ${escapeHtml(bill.status)}
-              </div>
-            </div>
-
-            <div class="countdown-box ${isLiveNow ? 'is-live' : ''}" aria-label="Vote countdown">
-              <span class="countdown-label" data-timer-label="${escapeHtml(bill.id)}">${escapeHtml(timerLabel)}</span>
-              <div class="countdown-timer" data-timer-bill="${escapeHtml(bill.id)}">${escapeHtml(timerValue)}</div>
-              <span class="countdown-sub">${isLiveNow ? 'Opened' : 'Target'}: ${escapeHtml(voteDate)}</span>
+        <article class="story-card" id="bill-card-${escapeHtml(bill.id)}" data-open-bill="${escapeHtml(bill.id)}">
+          <div class="story-plate ${isHouse ? 'is-house' : 'is-senate'}">
+            <span class="plate-chamber">${isHouse ? 'U.S. HOUSE' : 'U.S. SENATE'}</span>
+            <div class="plate-billnum">${escapeHtml(bill.billNumber)}</div>
+            <div class="plate-clock ${isLiveNow ? 'is-live' : ''}" data-timer-bill="${escapeHtml(bill.id)}">
+              ${escapeHtml(timerValue)}
             </div>
           </div>
 
-          <p class="compact-summary">${escapeHtml(bill.plainEnglishBrief)}</p>
-
-          <div class="compact-footer">
-            <div class="compact-pills">
-              <span>💬 ${commentCount} Official .gov Comment${commentCount === 1 ? '' : 's'}</span>
-              <span>•</span>
-              <span>📄 Full Text &amp; Summary</span>
+          <div class="story-body">
+            <span class="story-kicker">${escapeHtml(bill.topicTag || bill.policyArea)} // ${escapeHtml(bill.sponsor)}</span>
+            <h3 class="story-headline">${escapeHtml(bill.title)}</h3>
+            <p class="story-deck">${escapeHtml(bill.plainEnglishBrief)}</p>
+            ${pullQuoteHtml}
+            <div class="story-eta-line ${etaText ? '' : 'hidden'}" data-compact-eta="${escapeHtml(bill.id)}">
+              ${escapeHtml(etaText)}
             </div>
-            <div class="compact-actions">
-              <button type="button" class="btn btn-outline btn-sm" data-contact-bill="${escapeHtml(bill.id)}">
-                Contact Rep
+            <div class="story-actions">
+              <button type="button" class="story-action-btn is-primary-link" data-open-bill="${escapeHtml(bill.id)}">
+                READ FEATURE &amp; .GOV DEBATE (${billArgs.length}) →
               </button>
-              <button type="button" class="btn btn-primary btn-sm" data-open-bill="${escapeHtml(bill.id)}">
-                Open Bill Page &amp; .gov Comments →
+              <button type="button" class="story-action-btn" data-contact-bill="${escapeHtml(bill.id)}">
+                WRITE REP
               </button>
+              <button type="button" class="story-action-btn ${isSaved ? 'is-saved' : ''}" data-save-bill="${escapeHtml(bill.id)}">
+                ${isSaved ? 'SAVED ✓' : 'SAVE'}
+              </button>
+              <button type="button" class="story-action-btn" data-share-bill="${escapeHtml(bill.id)}">
+                SHARE
+              </button>
+              <span class="story-action-btn" style="cursor:default;">YES ${yesArgCount} · NO ${noArgCount}</span>
             </div>
           </div>
         </article>
@@ -914,14 +1204,40 @@ function renderBills() {
     })
     .join('');
 
-  billsContainer.querySelectorAll('[data-open-bill]').forEach((btn) => {
-    btn.addEventListener('click', () => openBillPage(btn.getAttribute('data-open-bill')));
+  billsContainer.querySelectorAll('.story-card').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('button, a')) return;
+      openBillPage(card.getAttribute('data-open-bill'));
+    });
+  });
+
+  billsContainer.querySelectorAll('button[data-open-bill]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openBillPage(btn.getAttribute('data-open-bill'));
+    });
   });
 
   billsContainer.querySelectorAll('[data-contact-bill]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const bill = state.bills.find((b) => b.id === btn.getAttribute('data-contact-bill'));
       openContactModal(bill || null);
+    });
+  });
+
+  billsContainer.querySelectorAll('[data-save-bill]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleSaveBill(btn.getAttribute('data-save-bill'));
+    });
+  });
+
+  billsContainer.querySelectorAll('[data-share-bill]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const bill = state.bills.find((b) => b.id === btn.getAttribute('data-share-bill'));
+      if (bill) shareBillUrl(bill);
     });
   });
 }
@@ -929,7 +1245,7 @@ function renderBills() {
 function openArgumentModal(bill) {
   activeArgumentBill = bill;
   argBillBadge.textContent = `${bill.chamber.toUpperCase()} • ${bill.billNumber}`;
-  argumentModalTitle.textContent = `Submit an Official Argument on ${bill.billNumber}`;
+  argumentModalTitle.textContent = `Post an Unfiltered .gov Reply on ${bill.billNumber}`;
   argFormError.classList.add('hidden');
   argFormSuccess.classList.add('hidden');
   argumentForm.reset();
@@ -948,8 +1264,8 @@ function renderCoursesDirectory() {
           <h4>${escapeHtml(course.title)}</h4>
           <p>${escapeHtml(course.summary)}</p>
         </div>
-        <button type="button" class="btn btn-outline" data-open-course="${escapeHtml(course.id)}">
-          Read Vote Guide &amp; Sources
+        <button type="button" class="btn btn-outline btn-sm" data-open-course="${escapeHtml(course.id)}">
+          Read Guide &amp; Sources
         </button>
       </article>
     `
@@ -969,7 +1285,7 @@ function openCourseModal(courseId) {
   courseModalTitle.textContent = course.title;
 
   courseModalBody.innerHTML = `
-    <p style="margin:0;font-size:0.96rem;">${escapeHtml(course.summary)}</p>
+    <p style="margin:0;font-size:0.95rem;">${escapeHtml(course.summary)}</p>
     <div class="modal-section">
       <h4 style="margin:0 0 8px;">Key Verified Facts</h4>
       <ul class="provisions-list">
@@ -982,8 +1298,8 @@ function openCourseModal(courseId) {
         .map(
           (m) => `
         <div class="course-module">
-          <h4>${escapeHtml(m.heading)}</h4>
-          <p>${escapeHtml(m.body)}</p>
+          <h4 style="margin:0 0 4px;">${escapeHtml(m.heading)}</h4>
+          <p style="margin:0;font-size:0.9rem;">${escapeHtml(m.body)}</p>
         </div>
       `
         )
@@ -1014,11 +1330,11 @@ function openContactModal(bill) {
 
   if (bill) {
     contactBillBadge.textContent = `${bill.chamber.toUpperCase()} VOTE • ${bill.billNumber}`;
-    contactModalTitle.textContent = `Contact Your Representative About ${bill.billNumber}`;
+    contactModalTitle.textContent = `Message Your Representative About ${bill.billNumber}`;
     messageSubject.value = `${bill.billNumber} — ${bill.title}`;
   } else {
     contactBillBadge.textContent = 'CONGRESSIONAL DELEGATION';
-    contactModalTitle.textContent = 'Contact Your Representatives';
+    contactModalTitle.textContent = 'Your Representatives & Voting Records';
     messageSubject.value = 'Constituent Message Regarding Upcoming Congressional Vote';
   }
 
@@ -1107,16 +1423,6 @@ function renderRepresentatives() {
   if (!visible.length) {
     repsGrid.innerHTML = '<div class="muted">No matching representatives found for this selection.</div>';
   } else {
-    const initialsForRep = (name) => {
-      const cleaned = String(name || '')
-        .replace(/^(sen\.|rep\.|del\.|u\.s\.\s+representative\s+—)\s+/i, '')
-        .replace(/\(.*?\)/g, '')
-        .trim();
-      const parts = cleaned.split(/\s+/).filter(Boolean);
-      if (!parts.length) return 'US';
-      return (parts[0][0] + (parts[parts.length - 1]?.[0] || '')).toUpperCase();
-    };
-
     repsGrid.innerHTML = visible
       .map((rep) => {
         const checked = state.selectedRepIds.has(rep.id);
@@ -1125,7 +1431,7 @@ function renderRepresentatives() {
             <input type="checkbox" class="rep-checkbox" data-toggle-rep="${escapeHtml(rep.id)}" ${checked ? 'checked' : ''} />
             <div class="rep-info">
               <div class="rep-card-head">
-                <span class="rep-mini-avatar" aria-hidden="true">${escapeHtml(initialsForRep(rep.name))}</span>
+                <span class="rep-mini-avatar" aria-hidden="true">${escapeHtml(getInitials(rep.name))}</span>
                 <div>
                   <span class="rep-name" style="display:block;">${escapeHtml(rep.name)}</span>
                   <span class="rep-sub">${escapeHtml(rep.role)} • ${escapeHtml(rep.party)} • ${escapeHtml(rep.district)}</span>
@@ -1187,14 +1493,6 @@ async function openVotingRecordModal({ name, stateCode, chamber }) {
     const votes = data.votes || [];
     const s = data.summary || { yea: 0, nay: 0, present: 0, notVoting: 0 };
 
-    const initials = String(rep.name || 'US')
-      .replace(/^(sen\.|rep\.|del\.|u\.s\.\s+representative\s+—)\s+/i, '')
-      .replace(/\(.*?\)/g, '')
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
-    const mon = initials.length ? (initials[0][0] + (initials[initials.length - 1]?.[0] || '')).toUpperCase() : 'US';
-
     const voteBadgeClass = (v) => {
       if (v === 'YEA') return 'vote-yea';
       if (v === 'NAY') return 'vote-nay';
@@ -1204,19 +1502,19 @@ async function openVotingRecordModal({ name, stateCode, chamber }) {
 
     votingRecordBody.innerHTML = `
       <div class="vr-profile-card">
-        <div class="gov-avatar-wrap" aria-hidden="true">${escapeHtml(mon)}</div>
+        <div class="gov-avatar-wrap" aria-hidden="true">${escapeHtml(getInitials(rep.name))}</div>
         <div>
-          <strong style="font-size:1.02rem;color:var(--navy);">${escapeHtml(rep.name)}</strong>
+          <strong style="font-size:1.02rem;">${escapeHtml(rep.name)}</strong>
           <div class="muted">${escapeHtml(rep.role || '')} ${rep.party ? `• ${escapeHtml(rep.party)}` : ''} • ${escapeHtml(rep.district || stateCode)}</div>
           <p class="rep-bio" style="font-size:0.86rem;margin-top:6px;">${escapeHtml(rep.bio || '')}</p>
         </div>
       </div>
 
       <div class="vr-summary-row">
-        <div class="vr-stat"><strong style="color:#166534;">${s.yea}</strong><span>Voted YEA</span></div>
-        <div class="vr-stat"><strong style="color:#991b1b;">${s.nay}</strong><span>Voted NAY</span></div>
-        <div class="vr-stat"><strong style="color:#92400e;">${s.present}</strong><span>Present</span></div>
-        <div class="vr-stat"><strong style="color:#475569;">${s.notVoting}</strong><span>Not Voting</span></div>
+        <div class="vr-stat"><strong style="color:var(--yes);">${s.yea}</strong><span>Voted YEA</span></div>
+        <div class="vr-stat"><strong style="color:var(--no);">${s.nay}</strong><span>Voted NAY</span></div>
+        <div class="vr-stat"><strong style="color:var(--warn);">${s.present}</strong><span>Present</span></div>
+        <div class="vr-stat"><strong style="color:var(--muted);">${s.notVoting}</strong><span>Not Voting</span></div>
       </div>
 
       <div class="vr-list">
@@ -1343,7 +1641,7 @@ function updateEmailPreview() {
   }
 
   officialFormsRow.innerHTML =
-    '<span class="muted" style="font-size:0.8rem;font-weight:600;">Official Web Forms:</span>' +
+    '<span class="muted" style="font-size:0.78rem;font-weight:600;">Official Web Forms:</span>' +
     uniqueForms
       .map(
         (r) =>
@@ -1374,59 +1672,6 @@ async function copyFullEmail() {
   }
 }
 
-// Event Listeners
-document.querySelectorAll('[data-chamber]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('[data-chamber]').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    state.chamber = btn.getAttribute('data-chamber');
-    renderBills();
-  });
-});
-
-searchInput.addEventListener('input', (e) => {
-  state.query = e.target.value;
-  renderBills();
-});
-
-quickStateSelect.addEventListener('change', (e) => {
-  saveState(e.target.value);
-});
-
-openLocationBtn.addEventListener('click', () => openContactModal(null));
-openVideoBtn.addEventListener('click', () => openVideoModal('Senate'));
-
-document.querySelectorAll('[data-video-chamber]').forEach((btn) => {
-  btn.addEventListener('click', () => setVideoChamber(btn.getAttribute('data-video-chamber')));
-});
-
-stateSelect.addEventListener('change', (e) => {
-  fetchRepresentativesForState(e.target.value);
-});
-
-repFilterInput.addEventListener('input', (e) => {
-  state.repFilter = e.target.value;
-  renderRepresentatives();
-});
-
-selectAllRepsBtn.addEventListener('click', () => {
-  getVisibleReps().forEach((r) => state.selectedRepIds.add(r.id));
-  renderRepresentatives();
-});
-
-clearRepsBtn.addEventListener('click', () => {
-  state.selectedRepIds.clear();
-  renderRepresentatives();
-});
-
-senderNameInput.addEventListener('input', () => {
-  saveSigner();
-  updateEmailPreview();
-});
-senderCountyInput.addEventListener('input', () => {
-  saveSigner();
-  updateEmailPreview();
-});
 async function sendDirectConstituentEmail() {
   const selected = getSelectedReps();
   if (!selected.length) return;
@@ -1470,6 +1715,111 @@ async function sendDirectConstituentEmail() {
     sendDirectEmailBtn.textContent = '✉ Send Email Directly (To / CC Pre-filled)';
   }
 }
+
+// Navigation & Event Listeners
+homeLogoLink?.addEventListener('click', (e) => {
+  e.preventDefault();
+  setActiveNav('home');
+  state.chamber = 'All';
+  syncChamberTabs();
+  closeBillPage(true);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+themeToggleBtn?.addEventListener('click', toggleTheme);
+
+document.querySelectorAll('[data-nav]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const target = btn.getAttribute('data-nav');
+    if (target === 'live') {
+      const liveBill = state.bills.find((b) => getRollCallSnapshot(b).phase === 'voting_now') || state.bills[0];
+      openVideoModal(liveBill?.chamber || 'Senate');
+      return;
+    }
+    if (target === 'reps') {
+      openContactModal(null);
+      return;
+    }
+    if (target === 'contact') {
+      const active = state.currentBillId ? state.bills.find((b) => b.id === state.currentBillId) : null;
+      openContactModal(active || null);
+      return;
+    }
+
+    setActiveNav(target);
+    if (target === 'home') {
+      state.chamber = 'All';
+      syncChamberTabs();
+      closeBillPage(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (target === 'House' || target === 'Senate') {
+      state.chamber = target;
+      syncChamberTabs();
+      closeBillPage(true);
+      billsContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (target === 'guides') {
+      closeBillPage(true);
+      guidesSection?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+});
+
+document.querySelectorAll('.feed-tabs [data-chamber]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.chamber = btn.getAttribute('data-chamber');
+    syncChamberTabs();
+    renderBills();
+  });
+});
+
+searchInput.addEventListener('input', (e) => {
+  state.query = e.target.value;
+  if (state.currentBillId) closeBillPage(true);
+  renderBills();
+});
+
+quickStateSelect.addEventListener('change', (e) => {
+  saveState(e.target.value);
+});
+
+openLocationBtn.addEventListener('click', () => openContactModal(null));
+openVideoBtn.addEventListener('click', () => openVideoModal('Senate'));
+
+document.querySelectorAll('[data-video-chamber]').forEach((btn) => {
+  btn.addEventListener('click', () => setVideoChamber(btn.getAttribute('data-video-chamber')));
+});
+
+stateSelect.addEventListener('change', (e) => {
+  fetchRepresentativesForState(e.target.value);
+});
+
+repFilterInput.addEventListener('input', (e) => {
+  state.repFilter = e.target.value;
+  renderRepresentatives();
+});
+
+selectAllRepsBtn.addEventListener('click', () => {
+  getVisibleReps().forEach((r) => state.selectedRepIds.add(r.id));
+  renderRepresentatives();
+});
+
+clearRepsBtn.addEventListener('click', () => {
+  state.selectedRepIds.clear();
+  renderRepresentatives();
+});
+
+senderNameInput.addEventListener('input', () => {
+  saveSigner();
+  updateEmailPreview();
+});
+senderCountyInput.addEventListener('input', () => {
+  saveSigner();
+  updateEmailPreview();
+});
 
 messageSubject.addEventListener('input', updateEmailPreview);
 messageBody.addEventListener('input', updateEmailPreview);
@@ -1521,6 +1871,8 @@ argumentForm.addEventListener('submit', async (e) => {
 
     if (data.argument) {
       state.submittedArguments.unshift(data.argument);
+      renderSpotlight();
+      renderTrendingRail();
       if (state.currentBillId) {
         const current = state.bills.find((b) => b.id === state.currentBillId);
         if (current) renderBillDetailPage(current);
@@ -1564,7 +1916,6 @@ function setupSpotlightCarouselDrag() {
   let didDrag = false;
 
   spotlightGrid.addEventListener('mousedown', (e) => {
-    // Allow clicking buttons/links normally, still track drag if moved
     isDown = true;
     didDrag = false;
     startX = e.pageX - spotlightGrid.offsetLeft;
@@ -1589,7 +1940,6 @@ function setupSpotlightCarouselDrag() {
     }
   });
 
-  // Prevent accidental link/button click right after dragging
   spotlightGrid.addEventListener(
     'click',
     (e) => {
@@ -1602,10 +1952,9 @@ function setupSpotlightCarouselDrag() {
     true
   );
 
-  // Prevent native image/link ghost-drag inside carousel
   spotlightGrid.addEventListener('dragstart', (e) => e.preventDefault());
 
-  const scrollAmount = () => Math.max(320, spotlightGrid.clientWidth * 0.72);
+  const scrollAmount = () => Math.max(290, spotlightGrid.clientWidth * 0.72);
   carouselPrevBtn?.addEventListener('click', () => {
     spotlightGrid.scrollBy({ left: -scrollAmount(), behavior: 'smooth' });
   });
@@ -1642,8 +1991,8 @@ async function init() {
 
     spotlightSourceBadge.textContent =
       spotlightData.source === 'live-rss+curated'
-        ? 'Live Mainstream News & Broadcasts'
-        : 'Mainstream News & Broadcasts';
+        ? 'Live TV & news buzz'
+        : 'Ranked by news & TV coverage';
 
     const savedSigner = loadSavedSigner();
     senderNameInput.value = savedSigner.name || '';
@@ -1660,16 +2009,16 @@ async function init() {
 
     const isLive = billsData.source === 'congress.gov-live';
     syncStatus.innerHTML = `<span class="pulse-dot"></span><span>${
-      isLive ? 'Live Congress.gov Sync' : 'Live Roll Call Ready'
+      isLive ? 'LIVE CONGRESS.GOV' : 'LIVE DISPATCH'
     }</span>`;
-    lastUpdatedMeta.textContent = `Last updated: ${new Date(billsData.updatedAt).toLocaleTimeString()}`;
+    lastUpdatedMeta.textContent = `Updated ${new Date(billsData.updatedAt).toLocaleTimeString()}`;
 
     renderSpotlight();
+    renderTrendingRail();
     renderTopicPills();
     renderBills();
     renderCoursesDirectory();
 
-    // Support direct shareable links like /?bill=hr-8070-119
     const initialBillId = new URLSearchParams(window.location.search).get('bill');
     if (initialBillId) {
       openBillPage(initialBillId, false);
