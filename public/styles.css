@@ -1371,11 +1371,41 @@ a {
   flex-shrink: 0;
 }
 
-.gov-avatar-wrap img {
+.gov-avatar-wrap img,
+.rep-mini-avatar img,
+.vr-portrait-wrap img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
   display: block;
+}
+
+.reply-author-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.reply-author-btn:hover {
+  text-decoration: underline;
+}
+
+.vr-portrait-wrap {
+  width: 78px;
+  height: 92px;
+  border: 2px solid var(--rule-heavy);
+  background: #111111;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .reply-main {
@@ -1825,8 +1855,8 @@ a {
 }
 
 .rep-mini-avatar {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid var(--rule-heavy);
   background: #111111;
@@ -1834,8 +1864,9 @@ a {
   display: grid;
   place-items: center;
   font-family: var(--font-display);
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
+  overflow: hidden;
   flex-shrink: 0;
 }
 

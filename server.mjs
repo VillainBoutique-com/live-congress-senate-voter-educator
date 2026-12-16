@@ -4,7 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CURATED_BILLS } from './data/bills.mjs';
 import { COURSES, getCourseById } from './data/courses.mjs';
-import { US_STATES, STATE_SENATORS, getRepresentativesByState, getVotingRecord } from './data/representatives.mjs';
+import {
+  US_STATES,
+  getSenateRoster,
+  getRepresentativesByState,
+  getVotingRecord,
+  matchOfficialMember
+} from './data/representatives.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -455,57 +461,7 @@ async function fetchLiveCongressBills() {
 async function fetchStateRepresentatives(stateCode, chamber) {
   const base = getRepresentativesByState(stateCode, chamber);
   if (!base) return null;
-
-  // If CONGRESS_API_KEY is set and chamber is House or All, enrich with live House member names
-  if (CONGRESS_API_KEY && (chamber === 'House' || chamber === 'All')) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
-      const url = `https://api.congress.gov/v3/member/${encodeURIComponent(
-        base.state
-      )}?currentMember=true&limit=60&format=json&api_key=${encodeURIComponent(CONGRESS_API_KEY)}`;
-      const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(timer);
-
-      if (res.ok) {
-        const json = await res.json();
-        const liveMembers = Array.isArray(json.members) ? json.members : [];
-        const liveHouse = liveMembers
-          .filter((m) => m.district != null)
-          .sort((a, b) => Number(a.district) - Number(b.district))
-          .map((m) => {
-            const dist = m.district === 0 ? `${base.state}-AL` : `${base.state}-${m.district}`;
-            const slug = String(m.name || dist)
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, '.')
-              .replace(/^\.|\.$/g, '');
-            return {
-              id: `house-live-${base.state}-${m.district}`,
-              chamber: 'House',
-              role: 'U.S. House Representative',
-              name: `Rep. ${m.name}`,
-              party: m.partyName ? m.partyName[0] : 'House',
-              state: base.state,
-              stateName: base.stateName,
-              district: dist,
-              phone: '(202) 225-3121',
-              email: `${slug}@mail.house.gov`,
-              contactUrl: `https://www.house.gov/representatives#state-${base.stateName.toLowerCase().replace(/\s+/g, '-')}`
-            };
-          });
-
-        if (liveHouse.length > 0) {
-          base.allDelegation.house = liveHouse;
-          base.votingRepresentatives =
-            chamber === 'House' ? liveHouse : [...base.allDelegation.senators, ...liveHouse];
-          base.lookupSource = 'congress.gov-live';
-        }
-      }
-    } catch {
-      // Keep built-in state delegation
-    }
-  }
-
+  base.lookupSource = 'congress.gov-official-directory';
   return base;
 }
 
@@ -631,21 +587,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/states') {
-      const senateRoster = Object.entries(STATE_SENATORS)
-        .flatMap(([st, list]) =>
-          list.map((s) => {
-            const parts = s.name.replace(/^Sen\.\s+/i, '').trim().split(/\s+/);
-            const lastName = parts[parts.length - 1] || s.name;
-            return {
-              name: s.name,
-              lastName,
-              party: s.party,
-              state: st
-            };
-          })
-        )
-        .sort((a, b) => a.lastName.localeCompare(b.lastName));
-      return sendJson(res, 200, { states: US_STATES, senateRoster });
+      return sendJson(res, 200, { states: US_STATES, senateRoster: getSenateRoster() });
     }
 
     if (pathname === '/api/bills') {
@@ -717,18 +659,23 @@ const server = http.createServer(async (req, res) => {
       const matchedBill = bills.find((b) => cleanKey(b.billNumber) === cleanKey(normalizedBillNum));
       const billId = matchedBill ? matchedBill.id : `bill-${cleanKey(normalizedBillNum)}`;
 
+      const matchedMember = matchOfficialMember({ email: senderEmail, name: senderName });
       const record = await saveSubmittedArgument({
         id: `gov-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         billId,
         billNumber: matchedBill?.billNumber || normalizedBillNum,
         side,
-        submitterName: senderName,
-        stateOrRegion: senderEmail.includes('senate.gov') ? 'U.S. Senate' : 'U.S. House',
+        submitterName: matchedMember?.name || senderName,
+        stateOrRegion:
+          matchedMember?.district || (senderEmail.includes('senate.gov') ? 'U.S. Senate' : 'U.S. House'),
+        memberState: matchedMember?.state || '',
+        memberChamber: matchedMember?.chamber || (senderEmail.includes('senate.gov') ? 'Senate' : 'House'),
         contactEmail: senderEmail,
         verifiedDomain: senderEmail.split('@')[1] || 'gov',
-        photoUrl: '',
+        photoUrl: matchedMember?.photoUrl || '',
+        memberBio: matchedMember?.bio || '',
         statement: textBody.slice(0, 600),
-        sourceUrl: '',
+        sourceUrl: matchedMember?.congressProfileUrl || '',
         status: 'verified_gov_email',
         submittedAt: new Date().toISOString()
       });
@@ -775,18 +722,23 @@ const server = http.createServer(async (req, res) => {
       }
 
       const emailDomain = contactEmail.split('@')[1] || 'gov';
+      const matchedMember = matchOfficialMember({ email: contactEmail, name: submitterName });
+      const resolvedPhoto = /^https?:\/\//i.test(photoUrl) ? photoUrl : matchedMember?.photoUrl || '';
       const record = await saveSubmittedArgument({
         id: `arg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         billId,
         billNumber,
         side,
-        submitterName,
-        stateOrRegion: stateOrRegion || 'U.S. Congress',
+        submitterName: matchedMember?.name || submitterName,
+        stateOrRegion: stateOrRegion || matchedMember?.district || 'U.S. Congress',
+        memberState: matchedMember?.state || '',
+        memberChamber: matchedMember?.chamber || (emailDomain.includes('senate') ? 'Senate' : 'House'),
         contactEmail,
         verifiedDomain: emailDomain,
-        photoUrl: /^https?:\/\//i.test(photoUrl) ? photoUrl : '',
+        photoUrl: resolvedPhoto,
+        memberBio: matchedMember?.bio || '',
         statement,
-        sourceUrl: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : '',
+        sourceUrl: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : matchedMember?.congressProfileUrl || '',
         status: 'pending_verification',
         submittedAt: new Date().toISOString()
       });

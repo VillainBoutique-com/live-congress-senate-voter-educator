@@ -819,23 +819,33 @@ function closeBillPage(pushHistory = true) {
   renderBills();
 }
 
+function renderPortraitHtml(photoUrl, name, sizeClass = 'gov-avatar-wrap') {
+  const initials = escapeHtml(getInitials(name));
+  if (photoUrl) {
+    return `<span class="${sizeClass}" aria-hidden="true"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(
+      name
+    )}" loading="lazy" onerror="this.remove();" /></span>`;
+  }
+  return `<span class="${sizeClass}" aria-hidden="true">${initials}</span>`;
+}
+
 function renderReplyCardHtml(item, side) {
   const isYes = side === 'for';
   return `
     <article class="reply-card">
-      <div class="gov-avatar-wrap" aria-hidden="true">
-        ${
-          item.photoUrl
-            ? `<img src="${escapeHtml(item.photoUrl)}" alt="${escapeHtml(item.submitterName)}" loading="lazy" />`
-            : escapeHtml(getInitials(item.submitterName))
-        }
-      </div>
+      ${renderPortraitHtml(item.photoUrl, item.submitterName, 'gov-avatar-wrap')}
       <div class="reply-main">
         <div class="reply-meta">
-          <span class="reply-author">
+          <button
+            type="button"
+            class="reply-author reply-author-btn"
+            data-open-member-name="${escapeHtml(item.submitterName)}"
+            data-open-member-state="${escapeHtml(item.memberState || '')}"
+            data-open-member-chamber="${escapeHtml(item.memberChamber || '')}"
+          >
             ${escapeHtml(item.submitterName)}
             ${verifiedBadgeSvg(item.verifiedDomain?.includes('senate') ? 'senate' : 'gov')}
-          </span>
+          </button>
           <span class="quad-pill ${isYes ? 'quad-yes' : 'quad-no'}">${isYes ? 'VOTING YES' : 'VOTING NO'}</span>
         </div>
         <div class="reply-sub">
@@ -848,7 +858,7 @@ function renderReplyCardHtml(item, side) {
           <span class="muted">Verified .gov Statement (Posted Unfiltered)</span>
           ${
             item.sourceUrl
-              ? `<a class="source-link" href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">Official Source ↗</a>`
+              ? `<a class="source-link" href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">Official Profile / Source ↗</a>`
               : ''
           }
         </div>
@@ -1115,6 +1125,15 @@ function renderBillDetailPage(bill) {
   });
   billDetailView.querySelectorAll('[data-submit-arg]').forEach((btn) => {
     btn.addEventListener('click', () => openArgumentModal(bill));
+  });
+  billDetailView.querySelectorAll('[data-open-member-name]').forEach((btn) => {
+    btn.addEventListener('click', () =>
+      openVotingRecordModal({
+        name: btn.getAttribute('data-open-member-name'),
+        stateCode: btn.getAttribute('data-open-member-state') || state.selectedStateCode || 'US',
+        chamber: btn.getAttribute('data-open-member-chamber') || bill.chamber
+      })
+    );
   });
 }
 
@@ -1431,14 +1450,16 @@ function renderRepresentatives() {
             <input type="checkbox" class="rep-checkbox" data-toggle-rep="${escapeHtml(rep.id)}" ${checked ? 'checked' : ''} />
             <div class="rep-info">
               <div class="rep-card-head">
-                <span class="rep-mini-avatar" aria-hidden="true">${escapeHtml(getInitials(rep.name))}</span>
+                ${renderPortraitHtml(rep.photoUrl, rep.name, 'rep-mini-avatar')}
                 <div>
                   <span class="rep-name" style="display:block;">${escapeHtml(rep.name)}</span>
-                  <span class="rep-sub">${escapeHtml(rep.role)} • ${escapeHtml(rep.party)} • ${escapeHtml(rep.district)}</span>
+                  <span class="rep-sub">${escapeHtml(rep.role)} • ${escapeHtml(rep.party)} • ${escapeHtml(rep.district)}${
+          rep.startYear ? ` • Since ${escapeHtml(rep.startYear)}` : ''
+        }</span>
                 </div>
               </div>
               ${rep.bio ? `<p class="rep-bio">${escapeHtml(rep.bio)}</p>` : ''}
-              <span class="rep-sub">Office: ${escapeHtml(rep.phone)}</span>
+              <span class="rep-sub">Official .gov: ${escapeHtml(rep.email)} • ${escapeHtml(rep.phone)}</span>
               <button
                 type="button"
                 class="rep-record-link"
@@ -1502,11 +1523,21 @@ async function openVotingRecordModal({ name, stateCode, chamber }) {
 
     votingRecordBody.innerHTML = `
       <div class="vr-profile-card">
-        <div class="gov-avatar-wrap" aria-hidden="true">${escapeHtml(getInitials(rep.name))}</div>
+        ${renderPortraitHtml(rep.photoUrl, rep.name, 'vr-portrait-wrap')}
         <div>
-          <strong style="font-size:1.02rem;">${escapeHtml(rep.name)}</strong>
-          <div class="muted">${escapeHtml(rep.role || '')} ${rep.party ? `• ${escapeHtml(rep.party)}` : ''} • ${escapeHtml(rep.district || stateCode)}</div>
-          <p class="rep-bio" style="font-size:0.86rem;margin-top:6px;">${escapeHtml(rep.bio || '')}</p>
+          <strong style="font-size:1.12rem;font-family:var(--font-serif);">${escapeHtml(rep.name)}</strong>
+          <div class="muted">${escapeHtml(rep.role || '')} ${rep.party ? `• ${escapeHtml(rep.party)}` : ''} • ${escapeHtml(
+      rep.district || stateCode
+    )}${rep.startYear ? ` • Serving since ${escapeHtml(rep.startYear)}` : ''}</div>
+          <p class="rep-bio" style="font-size:0.88rem;margin-top:8px;color:var(--ink);">${escapeHtml(rep.bio || '')}</p>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            ${
+              rep.congressProfileUrl
+                ? `<a class="source-link" href="${escapeHtml(rep.congressProfileUrl)}" target="_blank" rel="noopener noreferrer">Official Congress.gov Profile ↗</a>`
+                : ''
+            }
+            ${rep.email ? `<span class="muted" style="font-size:0.78rem;">Official .gov: ${escapeHtml(rep.email)}</span>` : ''}
+          </div>
         </div>
       </div>
 

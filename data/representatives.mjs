@@ -1,5 +1,20 @@
-// Complete 50-state (+ DC) directory for U.S. Senate and U.S. House delegations.
-// When CONGRESS_API_KEY is configured in .env, server.mjs can also enrich live member records.
+// Complete 50-state (+ DC) directory for U.S. Senate and U.S. House delegations,
+// backed by all 537 official current Members of Congress in data/members-directory.json
+// (real official studio portraits, respectful public-service bios, and .gov mappings).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let LIVE_MEMBERS = [];
+try {
+  const raw = fs.readFileSync(path.join(__dirname, 'members-directory.json'), 'utf8');
+  const parsed = JSON.parse(raw);
+  LIVE_MEMBERS = Array.isArray(parsed?.members) ? parsed.members : [];
+} catch {
+  LIVE_MEMBERS = [];
+}
 
 export const US_STATES = [
   { code: 'AL', name: 'Alabama', houseSeats: 7 },
@@ -289,61 +304,177 @@ function buildOfficialBio({ name, chamber, party, stateName, district }) {
   return `Serving the constituents of ${district} in the United States House of Representatives, this office is entrusted with bringing the voices, needs, and values of ${stateName} communities directly to the House floor and federal policymaking.`;
 }
 
+function normalizeAlpha(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function enrichMemberRecord(m) {
+  // Merge known direct Senate office phone & contact form URL when available
+  if (m.chamber === 'Senate') {
+    const knownList = STATE_SENATORS[m.state] || [];
+    const lastNorm = normalizeAlpha(m.lastName);
+    const known = knownList.find((k) => normalizeAlpha(k.name).includes(lastNorm));
+    if (known) {
+      return {
+        ...m,
+        phone: known.phone || m.phone,
+        contactUrl: known.contactUrl || m.contactUrl
+      };
+    }
+  }
+  return m;
+}
+
+export function getSenateRoster() {
+  const liveSens = LIVE_MEMBERS.filter((m) => m.chamber === 'Senate');
+  if (liveSens.length >= 90) {
+    return liveSens
+      .map((m) => ({
+        name: m.name,
+        lastName: m.lastName,
+        party: m.party,
+        state: m.state,
+        photoUrl: m.photoUrl
+      }))
+      .sort((a, b) => a.lastName.localeCompare(b.lastName));
+  }
+  return Object.entries(STATE_SENATORS)
+    .flatMap(([st, list]) =>
+      list.map((s) => {
+        const parts = s.name.replace(/^Sen\.\s+/i, '').trim().split(/\s+/);
+        const lastName = parts[parts.length - 1] || s.name;
+        return { name: s.name, lastName, party: s.party, state: st, photoUrl: '' };
+      })
+    )
+    .sort((a, b) => a.lastName.localeCompare(b.lastName));
+}
+
+export function matchOfficialMember({ email = '', name = '' }) {
+  if (!LIVE_MEMBERS.length) return null;
+  const emailLower = String(email || '').trim().toLowerCase();
+  const [localPart = '', domainPart = ''] = emailLower.split('@');
+  const localNorm = normalizeAlpha(localPart);
+  const domainNorm = normalizeAlpha(domainPart.replace(/\.gov$/, '').replace(/^(mail\.)?(house|senate)$/, ''));
+  const nameNorm = normalizeAlpha(name.replace(/^(sen\.|rep\.|del\.|office of)\s*/i, ''));
+
+  const isSenateEmail = domainPart.includes('senate.gov');
+  const isHouseEmail = domainPart.includes('house.gov');
+
+  const pool = LIVE_MEMBERS.filter((m) => {
+    if (isSenateEmail && m.chamber !== 'Senate') return false;
+    if (isHouseEmail && m.chamber !== 'House') return false;
+    return true;
+  });
+
+  // 1. Exact email match
+  let match = pool.find((m) => m.email.toLowerCase() === emailLower);
+  if (match) return enrichMemberRecord(match);
+
+  // 2. Match by subdomain (e.g., press@cornyn.senate.gov -> Cornyn)
+  if (domainNorm && domainNorm.length >= 3) {
+    match = pool.find((m) => {
+      const ln = normalizeAlpha(m.lastName);
+      return ln.length >= 3 && (domainNorm.includes(ln) || ln === domainNorm);
+    });
+    if (match) return enrichMemberRecord(match);
+  }
+
+  // 3. Match by email local part containing last name + first initial, or full name
+  if (localNorm && localNorm.length >= 4) {
+    match = pool.find((m) => {
+      const ln = normalizeAlpha(m.lastName);
+      const fn = normalizeAlpha(m.fullName);
+      return (ln.length >= 4 && localNorm.includes(ln)) || localNorm === fn;
+    });
+    if (match) return enrichMemberRecord(match);
+  }
+
+  // 4. Match by submitted display name
+  if (nameNorm && nameNorm.length >= 4) {
+    match = LIVE_MEMBERS.find((m) => {
+      const fn = normalizeAlpha(m.fullName);
+      const ln = normalizeAlpha(m.lastName);
+      return nameNorm.includes(fn) || fn.includes(nameNorm) || (ln.length >= 5 && nameNorm.includes(ln));
+    });
+    if (match) return enrichMemberRecord(match);
+  }
+
+  return null;
+}
+
 export function getRepresentativesByState(stateCode, chamber = 'All') {
   const st = String(stateCode || '').toUpperCase();
   const stateInfo = US_STATES.find((s) => s.code === st);
   if (!stateInfo) return null;
 
-  const senators = (STATE_SENATORS[st] || []).map((s, idx) => ({
-    id: `senate-${st}-${idx + 1}`,
-    chamber: 'Senate',
-    role: 'U.S. Senator',
-    name: s.name,
-    party: s.party,
-    state: st,
-    stateName: stateInfo.name,
-    district: `${st} (Statewide)`,
-    phone: s.phone,
-    email: makeOfficeEmail(s.name, 'Senate', st),
-    contactUrl: s.contactUrl,
-    bio: buildOfficialBio({
-      name: s.name,
-      chamber: 'Senate',
-      party: s.party,
-      stateName: stateInfo.name,
-      district: `${st} (Statewide)`
-    })
-  }));
+  const liveForState = LIVE_MEMBERS.filter((m) => m.state === st).map(enrichMemberRecord);
+  const liveSenators = liveForState
+    .filter((m) => m.chamber === 'Senate')
+    .sort((a, b) => a.lastName.localeCompare(b.lastName));
+  const liveHouse = liveForState
+    .filter((m) => m.chamber === 'House')
+    .sort((a, b) => Number(a.districtNumber ?? 0) - Number(b.districtNumber ?? 0));
+
+  const senators = liveSenators.length
+    ? liveSenators
+    : (STATE_SENATORS[st] || []).map((s, idx) => ({
+        id: `senate-${st}-${idx + 1}`,
+        chamber: 'Senate',
+        role: 'U.S. Senator',
+        name: s.name,
+        party: s.party,
+        state: st,
+        stateName: stateInfo.name,
+        district: `${st} (Statewide)`,
+        phone: s.phone,
+        photoUrl: '',
+        email: makeOfficeEmail(s.name, 'Senate', st),
+        contactUrl: s.contactUrl,
+        bio: buildOfficialBio({
+          name: s.name,
+          chamber: 'Senate',
+          party: s.party,
+          stateName: stateInfo.name,
+          district: `${st} (Statewide)`
+        })
+      }));
 
   const seatCount = stateInfo.houseSeats || 1;
-  const houseReps = Array.from({ length: seatCount }, (_, idx) => {
-    const distNum = seatCount === 1 ? 'At-Large' : `District ${idx + 1}`;
-    const shortDist = seatCount === 1 ? `${st}-AL` : `${st}-${idx + 1}`;
-    const isDC = st === 'DC';
-    const repName = isDC
-      ? 'Del. Eleanor Holmes Norton (DC At-Large)'
-      : `U.S. Representative — ${stateInfo.name} ${distNum}`;
-    return {
-      id: `house-${st}-${idx + 1}`,
-      chamber: 'House',
-      role: isDC ? 'U.S. House Delegate' : 'U.S. House Representative',
-      name: repName,
-      party: 'House Office',
-      state: st,
-      stateName: stateInfo.name,
-      district: shortDist,
-      phone: '(202) 225-3121',
-      email: makeOfficeEmail(repName, 'House', st, shortDist),
-      contactUrl: `https://www.house.gov/representatives#state-${stateInfo.name.toLowerCase().replace(/\s+/g, '-')}`,
-      bio: buildOfficialBio({
-        name: repName,
-        chamber: 'House',
-        party: 'House Office',
-        stateName: stateInfo.name,
-        district: shortDist
-      })
-    };
-  });
+  const houseReps = liveHouse.length
+    ? liveHouse
+    : Array.from({ length: seatCount }, (_, idx) => {
+        const distNum = seatCount === 1 ? 'At-Large' : `District ${idx + 1}`;
+        const shortDist = seatCount === 1 ? `${st}-AL` : `${st}-${idx + 1}`;
+        const isDC = st === 'DC';
+        const repName = isDC
+          ? 'Del. Eleanor Holmes Norton (DC At-Large)'
+          : `U.S. Representative — ${stateInfo.name} ${distNum}`;
+        return {
+          id: `house-${st}-${idx + 1}`,
+          chamber: 'House',
+          role: isDC ? 'U.S. House Delegate' : 'U.S. House Representative',
+          name: repName,
+          party: 'House Office',
+          state: st,
+          stateName: stateInfo.name,
+          district: shortDist,
+          phone: '(202) 225-3121',
+          photoUrl: '',
+          email: makeOfficeEmail(repName, 'House', st, shortDist),
+          contactUrl: `https://www.house.gov/representatives#state-${stateInfo.name.toLowerCase().replace(/\s+/g, '-')}`,
+          bio: buildOfficialBio({
+            name: repName,
+            chamber: 'House',
+            party: 'House Office',
+            stateName: stateInfo.name,
+            district: shortDist
+          })
+        };
+      });
 
   let votingRepresentatives = [];
   if (chamber === 'Senate') {
