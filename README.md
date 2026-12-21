@@ -1,8 +1,9 @@
 # Live Congress & Senate Voter Educator
 
-A non-partisan civic web app that shows what the U.S. House and Senate are scheduled to vote on next, complete with:
+A non-partisan civic web app, live at [knowwhatyourvotingfor.com](https://knowwhatyourvotingfor.com), that shows what the U.S. House and Senate are working on, complete with:
 
-- **Live Floor Vote Countdowns** for House and Senate bills (filterable by chamber, subject, and keyword).
+- **Live Congress.gov bill tracking**: the most recently updated bills with their real latest action, filterable by chamber, subject and keyword. Only real bills are shown; there is no sample data.
+- **Ranked by live news coverage** from a Google News search for each bill.
 - **Neutral Plain-English Summaries** with key provisions and CBO fiscal impact notes.
 - **Official Source Material** linking directly to Congress.gov, Full Bill Text, and GovInfo PDFs.
 - **Related Short Courses** mapped automatically to each bill so voters can read primary-source background context.
