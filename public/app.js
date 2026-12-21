@@ -339,13 +339,18 @@ function formatShortTime(ms) {
   return new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
+// Congress.gov publishes no floor vote times, so a bill without one shows its real latest action date.
+function noVoteText(bill) {
+  return bill.latestActionDate ? `ACTION ${bill.latestActionDate}` : 'NO VOTE SET';
+}
+
 function getRollCallSnapshot(bill) {
   const now = Date.now();
   const startMs = new Date(bill.scheduledVoteAt).getTime();
   const durationMin = bill.rollCallDurationMinutes || (bill.chamber === 'Senate' ? 20 : 15);
   const endMs = startMs + durationMin * 60 * 1000;
 
-  if (Number.isNaN(startMs)) {
+  if (!bill.scheduledVoteAt || Number.isNaN(startMs)) {
     return { phase: 'pending', startMs, endMs, durationMin, progress: 0 };
   }
   if (now < startMs) {
@@ -359,6 +364,9 @@ function getRollCallSnapshot(bill) {
 }
 
 function renderWhoIsVotingHtml(bill, snap) {
+  if (snap.phase === 'pending') {
+    return '<p class="rollcall-status-text">No roll call is scheduled for this bill yet.</p>';
+  }
   if (snap.phase === 'voting_now') {
     if (bill.chamber === 'Senate' && state.senateRoster.length > 0) {
       const total = state.senateRoster.length;
@@ -420,7 +428,7 @@ function renderWhoIsVotingHtml(bill, snap) {
 
 function getRepTimingSummary(bill, snap) {
   const stCode = state.selectedStateCode;
-  if (!stCode) return '';
+  if (!stCode || snap.phase === 'pending') return '';
   const stInfo = state.states.find((s) => s.code === stCode);
   const now = Date.now();
 
@@ -447,6 +455,9 @@ function getRepTimingSummary(bill, snap) {
 }
 
 function renderYourRepTimingHtml(bill, snap) {
+  if (snap.phase === 'pending') {
+    return '<p class="rep-eta-prompt">No floor vote is scheduled for this bill yet, so there is no voting time to show.</p>';
+  }
   const stCode = state.selectedStateCode;
   if (!stCode) {
     return `<p class="rep-eta-prompt">Pick <strong>Your State</strong> on the left to see approximately when your ${
@@ -545,6 +556,10 @@ function updateLiveTickers() {
           ? formatDurationMs(snap.remainingToStartMs)
           : `IN ${formatDurationMs(snap.remainingToStartMs)}`;
         timerEl.classList.remove('is-live');
+      } else if (snap.phase === 'pending') {
+        if (labelEl) labelEl.textContent = 'LATEST ACTION';
+        timerEl.textContent = labelEl ? bill.latestActionDate || 'NOT SCHEDULED' : noVoteText(bill);
+        timerEl.classList.remove('is-live');
       } else {
         if (labelEl) labelEl.textContent = 'FLOOR STATUS';
         timerEl.textContent = 'CONCLUDED';
@@ -574,7 +589,7 @@ function updateLiveTickers() {
         spotTimerEl.textContent = `IN ${formatDurationMs(snap.remainingToStartMs)}`;
         spotTimerEl.classList.remove('is-live');
       } else {
-        spotTimerEl.textContent = 'CONCLUDED';
+        spotTimerEl.textContent = snap.phase === 'pending' ? noVoteText(bill) : 'CONCLUDED';
         spotTimerEl.classList.remove('is-live');
       }
     }
@@ -598,7 +613,9 @@ function renderSpotlight() {
         ? `LIVE • ${formatDurationMs(snap.remainingToCloseMs)}`
         : snap.phase === 'scheduled'
           ? `IN ${formatDurationMs(snap.remainingToStartMs)}`
-          : 'CONCLUDED';
+          : snap.phase === 'pending'
+            ? noVoteText(fullBill)
+            : 'CONCLUDED';
 
       return `
         <article class="spotlight-card" data-open-spotlight="${escapeHtml(item.billId)}">
@@ -621,7 +638,7 @@ function renderSpotlight() {
 
           <div>
             <div class="spotlight-meta">
-              ${item.broadcastMentions} TV SEGMENTS · ${item.articleCount} ARTICLES · ${commentCount} .GOV REPLIES
+              ${item.articleCount} NEWS STORIES · ${commentCount} .GOV REPLIES
             </div>
             <div class="spotlight-actions">
               <button type="button" class="btn btn-outline btn-sm" data-jump-bill="${escapeHtml(item.billId)}">
@@ -678,7 +695,7 @@ function renderTrendingRail() {
           <span class="trending-rank">${numLabel}</span>
           <span>
             <span class="trending-name">${escapeHtml(item.billNumber)} — ${escapeHtml(item.title)}</span>
-            <span class="trending-stats">${escapeHtml(item.chamber)}${isLive ? ' • LIVE NOW' : ''} · ${item.broadcastMentions} TV · ${commentCount} .GOV</span>
+            <span class="trending-stats">${escapeHtml(item.chamber)}${isLive ? ' • LIVE NOW' : ''} · ${item.articleCount} news · ${commentCount} .GOV</span>
           </span>
         </button>
       `;
@@ -884,14 +901,18 @@ function renderBillDetailPage(bill) {
 
   const timerLabel = isLiveNow
     ? 'LIVE FLOOR SESSION • CLOSES IN'
-    : isHouse
+    : snap.phase === 'pending'
+      ? 'LATEST ACTION'
+      : isHouse
       ? 'HOUSE VOTE STARTS IN'
       : 'SENATE VOTE STARTS IN';
   const timerValue = isLiveNow
     ? formatDurationMs(snap.remainingToCloseMs)
     : snap.phase === 'scheduled'
       ? formatDurationMs(snap.remainingToStartMs)
-      : 'CONCLUDED';
+      : snap.phase === 'pending'
+        ? bill.latestActionDate || 'NOT SCHEDULED'
+        : 'CONCLUDED';
 
   const coursesHtml = (bill.relatedCourses || [])
     .map(
@@ -954,7 +975,11 @@ function renderBillDetailPage(bill) {
         <div>
           <span class="mag-kicker" data-timer-label="${escapeHtml(bill.id)}">${escapeHtml(timerLabel)}</span>
           <div class="countdown-timer ${isLiveNow ? 'is-live' : ''}" data-timer-bill="${escapeHtml(bill.id)}">${escapeHtml(timerValue)}</div>
-          <span class="muted">${isLiveNow ? 'Opened' : 'Target'}: ${escapeHtml(voteDate)}</span>
+          <span class="muted">${
+            snap.phase === 'pending'
+              ? 'No floor vote time is published yet. Check Congress.gov for scheduling.'
+              : `${isLiveNow ? 'Opened' : 'Target'}: ${escapeHtml(voteDate)}`
+          }</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="watch-floor-btn" data-watch-chamber="${escapeHtml(bill.chamber)}">
@@ -1159,7 +1184,9 @@ function renderBills() {
         ? `LIVE • ${formatDurationMs(snap.remainingToCloseMs)}`
         : snap.phase === 'scheduled'
           ? `IN ${formatDurationMs(snap.remainingToStartMs)}`
-          : 'CONCLUDED';
+          : snap.phase === 'pending'
+            ? noVoteText(bill)
+            : 'CONCLUDED';
 
       const billArgs = state.submittedArguments.filter((a) => a.billId === bill.id);
       const latestArg = billArgs[0];
@@ -2024,9 +2051,9 @@ async function init() {
     state.selectedStateCode = loadSavedState();
 
     spotlightSourceBadge.textContent =
-      spotlightData.source === 'live-rss+curated'
-        ? 'Live TV & news buzz'
-        : 'Ranked by news & TV coverage';
+      spotlightData.source === 'live-news'
+        ? 'Ranked by live news coverage'
+        : 'Most recent action on Congress.gov';
 
     const savedSigner = loadSavedSigner();
     senderNameInput.value = savedSigner.name || '';
@@ -2043,7 +2070,7 @@ async function init() {
 
     const isLive = billsData.source === 'congress.gov-live';
     syncStatus.innerHTML = `<span class="pulse-dot"></span><span>${
-      isLive ? 'LIVE CONGRESS.GOV' : 'LIVE DISPATCH'
+      isLive ? 'LIVE CONGRESS.GOV' : 'CONGRESS.GOV OFFLINE'
     }</span>`;
     lastUpdatedMeta.textContent = `Updated ${new Date(billsData.updatedAt).toLocaleTimeString()}`;
 

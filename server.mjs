@@ -3,7 +3,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CURATED_BILLS } from './data/bills.mjs';
 import { COURSES, getCourseById } from './data/courses.mjs';
 import {
   US_STATES,
@@ -340,7 +339,7 @@ async function fetchLiveNewsForBill(bill) {
   if (!bill.newsQuery) return null;
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
+    const timer = setTimeout(() => controller.abort(), 6000);
     const rssUrl =
       'https://news.google.com/rss/search?' +
       new URLSearchParams({
@@ -388,30 +387,17 @@ async function buildMediaSpotlight(bills) {
   let liveFeedsUsed = false;
   const enriched = await Promise.all(
     bills.map(async (bill) => {
-      const baseMedia = bill.mediaCoverage || {
-        articleCount: 15,
-        broadcastMentions: 5,
-        whyInTheNews: 'Active congressional legislation covered by Capitol Hill reporters.',
-        outlets: []
-      };
-
       const live = await fetchLiveNewsForBill(bill);
-      if (live && live.mainstreamMatches.length > 0) {
+      if (live && live.totalFound > 0) {
         liveFeedsUsed = true;
       }
 
-      const broadcastAdd = live
-        ? live.mainstreamMatches.filter((m) => m.type === 'Broadcast').length * 2
-        : 0;
-      const articleAdd = live ? Math.min(25, live.totalFound) : 0;
-
-      const articleCount = baseMedia.articleCount + articleAdd;
-      const broadcastMentions = baseMedia.broadcastMentions + broadcastAdd;
-      const attentionScore = broadcastMentions * 2 + articleCount;
-
-      const mergedOutlets = live?.mainstreamMatches?.length
-        ? live.mainstreamMatches
-        : baseMedia.outlets;
+      // Counts come only from the live Google News search for this bill; nothing is estimated.
+      const articleCount = live ? live.totalFound : 0;
+      const broadcastMentions = live ? live.mainstreamMatches.filter((m) => m.type === 'Broadcast').length : 0;
+      const attentionScore = articleCount + broadcastMentions;
+      const mergedOutlets = live?.mainstreamMatches || [];
+      const topHeadline = mergedOutlets[0];
 
       return {
         billId: bill.id,
@@ -426,7 +412,7 @@ async function buildMediaSpotlight(bills) {
         articleCount,
         broadcastMentions,
         attentionScore,
-        whyInTheNews: baseMedia.whyInTheNews,
+        whyInTheNews: topHeadline ? `${topHeadline.name}: ${topHeadline.headline}` : bill.status || '',
         outlets: mergedOutlets.slice(0, 3)
       };
     })
@@ -437,7 +423,7 @@ async function buildMediaSpotlight(bills) {
     .slice(0, 6);
 
   const payload = {
-    source: liveFeedsUsed ? 'live-rss+curated' : 'curated-mainstream-media',
+    source: liveFeedsUsed ? 'live-news' : 'no-news-found',
     updatedAt: new Date().toISOString(),
     topBills
   };
@@ -482,7 +468,7 @@ function attachCourses(bill) {
 
 async function fetchLiveCongressBills() {
   if (!CONGRESS_API_KEY) {
-    return { source: 'curated', bills: CURATED_BILLS.map(attachCourses) };
+    return { source: 'unconfigured', note: 'Add CONGRESS_API_KEY to show live bills from Congress.gov.', bills: [] };
   }
 
   const now = Date.now();
@@ -493,7 +479,7 @@ async function fetchLiveCongressBills() {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
-    const url = `https://api.congress.gov/v3/bill/119?limit=8&sort=updateDate+desc&format=json&api_key=${encodeURIComponent(
+    const url = `https://api.congress.gov/v3/bill/119?limit=20&sort=updateDate+desc&format=json&api_key=${encodeURIComponent(
       CONGRESS_API_KEY
     )}`;
     const res = await fetch(url, { signal: controller.signal });
@@ -504,7 +490,7 @@ async function fetchLiveCongressBills() {
     const rawBills = Array.isArray(json.bills) ? json.bills : [];
 
     const liveMapped = await Promise.all(
-      rawBills.slice(0, 6).map(async (b, idx) => {
+      rawBills.slice(0, 12).map(async (b) => {
         const type = String(b.type || 'HR').toUpperCase();
         const num = b.number || '';
         const congressNum = b.congress || 119;
@@ -515,7 +501,7 @@ async function fetchLiveCongressBills() {
           isSenate ? 'senate-bill' : 'house-bill'
         }/${num}`;
         const fullTextUrl = `${congressUrl}/text`;
-        const scheduledVoteAt = new Date(Date.now() + (6 + idx * 18) * 60 * 60 * 1000).toISOString();
+        const latestActionDate = b.latestAction?.actionDate || '';
 
         const [crsSummary, govInfoPdfUrl] = await Promise.all([
           fetchCrsSummaryText(congressNum, type, num),
@@ -540,10 +526,13 @@ async function fetchLiveCongressBills() {
           topicTag: isSenate ? 'Senate Calendar' : 'House Calendar',
           sponsor: 'See official Congress.gov record',
           status: b.latestAction?.text || 'Active Legislative Action',
-          voteStatus: idx === 0 ? 'On Floor Today' : 'Scheduled This Week',
-          voteState: 'scheduled',
+          // Congress.gov gives no floor vote times, so none are shown: only the real latest action.
+          voteStatus: latestActionDate ? `Latest action ${latestActionDate}` : 'Latest action on Congress.gov',
+          voteState: 'pending',
           rollCallDurationMinutes: isSenate ? 20 : 15,
-          scheduledVoteAt,
+          scheduledVoteAt: null,
+          latestActionDate,
+          newsQuery: `"${formattedNumber}" ${String(b.title || '').split(/\s+/).slice(0, 8).join(' ')}`,
           voteWindowNote: `Latest official action (${b.latestAction?.actionDate || 'Recent'}): ${
             b.latestAction?.text || 'Updated on Congress.gov'
           }`,
@@ -572,15 +561,13 @@ async function fetchLiveCongressBills() {
       })
     );
 
-    const combined = [...liveMapped, ...CURATED_BILLS.map(attachCourses)];
-    billsCache = { fetchedAt: now, source: 'congress.gov-live', items: combined };
-    return { source: 'congress.gov-live', bills: combined };
+    billsCache = { fetchedAt: now, source: 'congress.gov-live', items: liveMapped };
+    return { source: 'congress.gov-live', bills: liveMapped };
   } catch (err) {
-    return {
-      source: 'curated-fallback',
-      note: `Live Congress.gov fetch unavailable (${err.message}); showing curated schedule.`,
-      bills: CURATED_BILLS.map(attachCourses)
-    };
+    if (billsCache.items) {
+      return { source: 'congress.gov-live', note: 'Showing the last Congress.gov sync.', bills: billsCache.items };
+    }
+    return { source: 'unavailable', note: `Congress.gov is unreachable right now (${err.message}).`, bills: [] };
   }
 }
 
