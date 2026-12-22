@@ -1633,7 +1633,7 @@ async function copyFullEmail() {
   const text = `Subject: ${messageSubject.value.trim()}\n\n${buildFormattedMessageBody()}`;
   try {
     await navigator.clipboard.writeText(text);
-    copyToast.textContent = 'Copied! Now open a contact page below and paste your message.';
+    copyToast.textContent = 'Copied! Now open an official contact page and paste your message.';
   } catch {
     copyToast.textContent = 'Could not copy automatically. Select the preview text above and copy it.';
   }
