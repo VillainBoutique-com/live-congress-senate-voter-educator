@@ -94,11 +94,11 @@ const courseModalTopic = document.getElementById('courseModalTopic');
 const courseModalTitle = document.getElementById('courseModalTitle');
 const courseModalBody = document.getElementById('courseModalBody');
 
-// Voting Record Modal refs
-const votingRecordModal = document.getElementById('votingRecordModal');
-const votingRecordEyebrow = document.getElementById('votingRecordEyebrow');
-const votingRecordTitle = document.getElementById('votingRecordTitle');
-const votingRecordBody = document.getElementById('votingRecordBody');
+// Member profile modal refs
+const memberProfileModal = document.getElementById('memberProfileModal');
+const memberProfileEyebrow = document.getElementById('memberProfileEyebrow');
+const memberProfileTitle = document.getElementById('memberProfileTitle');
+const memberProfileBody = document.getElementById('memberProfileBody');
 
 // Live Chamber Video Modal refs
 const openVideoBtn = document.getElementById('openVideoBtn');
@@ -1154,7 +1154,7 @@ function renderBillDetailPage(bill) {
   });
   billDetailView.querySelectorAll('[data-open-member-name]').forEach((btn) => {
     btn.addEventListener('click', () =>
-      openVotingRecordModal({
+      openMemberProfileModal({
         name: btn.getAttribute('data-open-member-name'),
         stateCode: btn.getAttribute('data-open-member-state') || state.selectedStateCode || 'US',
         chamber: btn.getAttribute('data-open-member-chamber') || bill.chamber
@@ -1381,7 +1381,7 @@ function openContactModal(bill) {
     messageSubject.value = `${bill.billNumber} — ${bill.title}`;
   } else {
     contactBillBadge.textContent = 'CONGRESSIONAL DELEGATION';
-    contactModalTitle.textContent = 'Your Representatives & Voting Records';
+    contactModalTitle.textContent = 'Your Representatives';
     messageSubject.value = 'Constituent Message Regarding Upcoming Congressional Vote';
   }
 
@@ -1495,7 +1495,7 @@ function renderRepresentatives() {
                 data-view-record-state="${escapeHtml(rep.state)}"
                 data-view-record-chamber="${escapeHtml(rep.chamber)}"
               >
-                📋 View Full Voting Record
+                📋 View Profile &amp; Official Vote Links
               </button>
             </div>
           </label>
@@ -1516,7 +1516,7 @@ function renderRepresentatives() {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        openVotingRecordModal({
+        openMemberProfileModal({
           name: btn.getAttribute('data-view-record-name'),
           stateCode: btn.getAttribute('data-view-record-state'),
           chamber: btn.getAttribute('data-view-record-chamber')
@@ -1528,28 +1528,24 @@ function renderRepresentatives() {
   updateEmailPreview();
 }
 
-async function openVotingRecordModal({ name, stateCode, chamber }) {
-  votingRecordEyebrow.textContent = `${(chamber || 'CONGRESS').toUpperCase()} • ${stateCode || 'US'} PUBLIC SERVICE PROFILE`;
-  votingRecordTitle.textContent = `${name} — Voting Record`;
-  votingRecordBody.innerHTML = '<div class="loading-state">Loading live voting record…</div>';
-  votingRecordModal.classList.remove('hidden');
+async function openMemberProfileModal({ name, stateCode, chamber }) {
+  memberProfileEyebrow.textContent = `${(chamber || 'CONGRESS').toUpperCase()} • ${stateCode || 'US'} PUBLIC SERVICE PROFILE`;
+  memberProfileTitle.textContent = `${name}`;
+  memberProfileBody.innerHTML = '<div class="loading-state">Loading profile…</div>';
+  memberProfileModal.classList.remove('hidden');
 
   try {
-    const params = new URLSearchParams({ name, state: stateCode, chamber });
-    const res = await fetch(`/api/voting-record?${params.toString()}`);
+    const params = new URLSearchParams({ name, state: stateCode });
+    const res = await fetch(`/api/member-profile?${params.toString()}`);
     const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Profile unavailable');
     const rep = data.representative || {};
-    const votes = data.votes || [];
-    const s = data.summary || { yea: 0, nay: 0, present: 0, notVoting: 0 };
+    const rollCallUrl =
+      rep.chamber === 'Senate'
+        ? 'https://www.senate.gov/legislative/votes_new.htm'
+        : 'https://clerk.house.gov/Votes';
 
-    const voteBadgeClass = (v) => {
-      if (v === 'YEA') return 'vote-yea';
-      if (v === 'NAY') return 'vote-nay';
-      if (v === 'PRESENT') return 'vote-present';
-      return 'vote-notvoting';
-    };
-
-    votingRecordBody.innerHTML = `
+    memberProfileBody.innerHTML = `
       <div class="vr-profile-card">
         ${renderPortraitHtml(rep.photoUrl, rep.name, 'vr-portrait-wrap')}
         <div>
@@ -1569,37 +1565,15 @@ async function openVotingRecordModal({ name, stateCode, chamber }) {
         </div>
       </div>
 
-      <div class="vr-summary-row">
-        <div class="vr-stat"><strong style="color:var(--yes);">${s.yea}</strong><span>Voted YEA</span></div>
-        <div class="vr-stat"><strong style="color:var(--no);">${s.nay}</strong><span>Voted NAY</span></div>
-        <div class="vr-stat"><strong style="color:var(--warn);">${s.present}</strong><span>Present</span></div>
-        <div class="vr-stat"><strong style="color:var(--muted);">${s.notVoting}</strong><span>Not Voting</span></div>
-      </div>
-
-      <div class="vr-list">
-        ${votes
-          .map(
-            (v) => `
-          <div class="vr-row">
-            <div class="vr-bill-info">
-              <div class="vr-bill-title">${escapeHtml(v.billNumber)} — ${escapeHtml(v.title)}</div>
-              <div class="vr-bill-meta">Date: ${escapeHtml(v.date)} • Outcome: ${escapeHtml(v.result)} • <a href="${escapeHtml(
-                v.officialUrl
-              )}" target="_blank" rel="noopener noreferrer">Official Record ↗</a></div>
-            </div>
-            <span class="vote-pill ${voteBadgeClass(v.vote)}">${escapeHtml(v.vote)}</span>
-          </div>
-        `
-          )
-          .join('')}
-      </div>
-
-      <p class="delivery-note">${escapeHtml(data.note || '')} Last synced: ${escapeHtml(
-        new Date(data.updatedAt).toLocaleTimeString()
-      )}</p>
+      <p class="delivery-note">
+        We don’t show individual votes here yet. See how members voted in the official
+        <a href="${rollCallUrl}" target="_blank" rel="noopener noreferrer">${
+          rep.chamber === 'Senate' ? 'Senate' : 'House'
+        } roll-call records ↗</a>.
+      </p>
     `;
   } catch (err) {
-    votingRecordBody.innerHTML = `<div class="empty-state">Failed to load voting record: ${escapeHtml(err.message)}</div>`;
+    memberProfileBody.innerHTML = `<div class="empty-state">Could not load profile: ${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -1930,18 +1904,7 @@ argumentForm.addEventListener('submit', async (e) => {
       return;
     }
 
-    if (data.argument) {
-      state.submittedArguments.unshift(data.argument);
-      renderSpotlight();
-      renderTrendingRail();
-      if (state.currentBillId) {
-        const current = state.bills.find((b) => b.id === state.currentBillId);
-        if (current) renderBillDetailPage(current);
-      } else {
-        renderBills();
-      }
-    }
-    argFormSuccess.textContent = data.message || 'Official argument submitted!';
+    argFormSuccess.textContent = data.message || 'Statement received for review.';
     argFormSuccess.classList.remove('hidden');
     argumentForm.reset();
     argCharCount.textContent = '0 / 600 characters';
@@ -1951,7 +1914,7 @@ argumentForm.addEventListener('submit', async (e) => {
   }
 });
 
-[contactModal, courseModal, videoModal, argumentModal, votingRecordModal].forEach((backdrop) => {
+[contactModal, courseModal, videoModal, argumentModal, memberProfileModal].forEach((backdrop) => {
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) {
       if (backdrop === videoModal) closeVideoModal();
@@ -1965,7 +1928,7 @@ document.addEventListener('keydown', (e) => {
     contactModal.classList.add('hidden');
     courseModal.classList.add('hidden');
     argumentModal.classList.add('hidden');
-    votingRecordModal.classList.add('hidden');
+    memberProfileModal.classList.add('hidden');
     closeVideoModal();
   }
 });

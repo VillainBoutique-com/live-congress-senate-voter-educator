@@ -28,3 +28,12 @@ Then open `http://localhost:3000` in your browser.
    PORT=3000
    ```
 3. Restart the server with `npm start`. The app will automatically sync live bills from `api.congress.gov` and match your exact House Representative alongside the U.S. Census Geocoder.
+
+## Reviewing .gov Statements
+
+Every statement, from the form or by email, stays private until a person approves it.
+
+1. Set `ADMIN_SECRET` on the server to a random password of at least 16 characters and restart.
+2. Open `/review.html` and enter that password.
+3. Confirm the statement with the member's office through contact details on their official website. A `.gov` address alone proves nothing: anyone can type one into the form, and sender addresses can be forged.
+4. Approve or reject it. An approved statement can be taken down later from the same page.

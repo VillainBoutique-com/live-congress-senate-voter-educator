@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Review .gov statements</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+    form input { flex: 1; min-width: 200px; padding: 10px; }
+    article { border: 1px solid var(--border-strong); padding: 16px; margin: 12px 0; }
+    article p { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .actions { display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Review .gov statements</h1>
+    <p>Nothing here is public until you approve it. Before approving, contact the office using details from its official website. A .gov address alone is not proof.</p>
+    <form id="login">
+      <input type="password" id="secret" placeholder="Review password" aria-label="Review password" autocomplete="current-password" required />
+      <button class="btn btn-primary" type="submit">Show statements</button>
+    </form>
+    <p id="message" role="status"></p>
+    <div id="list"></div>
+  </main>
+  <script>
+    const secret = document.getElementById('secret');
+    const message = document.getElementById('message');
+    const list = document.getElementById('list');
+    const LABELS = { pending_verification: 'Waiting for review', approved: 'Public', rejected: 'Rejected' };
+
+    async function call(options = {}) {
+      const res = await fetch('/api/admin/arguments', {
+        ...options,
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret.value.trim() }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    // Submissions are untrusted, so they are only ever added as text.
+    function add(parent, tag, text, className) {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      if (className) el.className = className;
+      parent.append(el);
+      return el;
+    }
+
+    async function refresh() {
+      message.textContent = 'Loading…';
+      try {
+        const items = (await call()).arguments;
+        const isPending = (a) => a.status === 'pending_verification';
+        items.sort((a, b) => isPending(b) - isPending(a));
+        list.replaceChildren();
+        for (const item of items) {
+          const card = document.createElement('article');
+          add(card, 'strong', `${item.submitterName}: ${item.side === 'for' ? 'YES' : 'NO'} on ${item.billNumber || item.billId}`);
+          add(card, 'div', `${LABELS[item.status] || item.status} · ${new Date(item.submittedAt).toLocaleString()}`);
+          add(card, 'div', `Claimed address: ${item.contactEmail} · ${item.stateOrRegion}`);
+          add(card, 'p', item.statement);
+          if (item.sourceUrl) add(card, 'p', `Source link: ${item.sourceUrl}`);
+          if (item.photoUrl) add(card, 'p', `Photo: ${item.photoUrl}`);
+          const actions = add(card, 'div', '', 'actions');
+          const button = (label, action) =>
+            add(actions, 'button', label, 'btn btn-secondary btn-sm').addEventListener('click', async () => {
+              try {
+                await call({ method: 'POST', body: JSON.stringify({ id: item.id, action }) });
+                await refresh();
+              } catch (err) {
+                message.textContent = err.message;
+              }
+            });
+          if (item.status !== 'approved') button('Approve and publish', 'approve');
+          if (item.status !== 'rejected') button(item.status === 'approved' ? 'Take down' : 'Reject', 'reject');
+          list.append(card);
+        }
+        message.textContent = `${items.filter(isPending).length} waiting for review`;
+      } catch (err) {
+        list.replaceChildren();
+        message.textContent = err.message;
+      }
+    }
+
+    document.getElementById('login').addEventListener('submit', (e) => {
+      e.preventDefault();
+      refresh();
+    });
+  </script>
+</body>
+</html>

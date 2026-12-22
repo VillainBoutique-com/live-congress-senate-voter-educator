@@ -8,7 +8,7 @@ import {
   US_STATES,
   getSenateRoster,
   getRepresentativesByState,
-  getVotingRecord,
+  getMemberProfile,
   matchOfficialMember
 } from './data/representatives.mjs';
 
@@ -51,6 +51,8 @@ const RESEND_FROM_EMAIL = (
 ).trim();
 const MAX_DAILY_EMAILS = Number(process.env.MAX_DAILY_EMAILS || 80);
 const INBOUND_WEBHOOK_SECRET = (process.env.INBOUND_WEBHOOK_SECRET || '').trim();
+const ADMIN_SECRET = (process.env.ADMIN_SECRET || '').trim();
+const ADMIN_SECRET_MIN_LENGTH = 16;
 
 // Multi-layer anti-abuse state for POST /api/send-constituent-email
 const emailRateState = {
@@ -630,11 +632,29 @@ async function loadSubmittedArguments() {
   }
 }
 
-async function saveSubmittedArgument(entry) {
-  const list = await loadSubmittedArguments();
-  list.unshift(entry);
-  await fs.writeFile(SUBMISSIONS_FILE, JSON.stringify(list, null, 2), 'utf8');
-  return entry;
+// Writes run one at a time so a new submission and a review can't overwrite each other.
+let submissionsQueue = Promise.resolve();
+function updateSubmittedArguments(change) {
+  const run = submissionsQueue.then(async () => {
+    const list = await loadSubmittedArguments();
+    const result = change(list);
+    await fs.writeFile(SUBMISSIONS_FILE, JSON.stringify(list, null, 2), 'utf8');
+    return result;
+  });
+  submissionsQueue = run.catch(() => {});
+  return run;
+}
+
+function saveSubmittedArgument(entry) {
+  return updateSubmittedArguments((list) => {
+    list.unshift(entry);
+    return entry;
+  });
+}
+
+function isAdminRequest(req) {
+  const digest = (value) => crypto.createHash('sha256').update(String(value)).digest();
+  return crypto.timingSafeEqual(digest(req.headers['x-admin-secret'] || ''), digest(ADMIN_SECRET));
 }
 
 const server = http.createServer(async (req, res) => {
@@ -840,7 +860,7 @@ const server = http.createServer(async (req, res) => {
       const billId = matchedBill ? matchedBill.id : `bill-${cleanKey(normalizedBillNum)}`;
 
       const matchedMember = matchOfficialMember({ email: senderEmail, name: senderName });
-      const record = await saveSubmittedArgument({
+      await saveSubmittedArgument({
         id: `gov-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         billId,
         billNumber: matchedBill?.billNumber || normalizedBillNum,
@@ -856,18 +876,23 @@ const server = http.createServer(async (req, res) => {
         memberBio: matchedMember?.bio || '',
         statement: textBody.slice(0, 600),
         sourceUrl: matchedMember?.congressProfileUrl || '',
-        status: 'verified_gov_email',
+        // The From address can be forged, so emailed statements wait for review too.
+        status: 'pending_verification',
         submittedAt: new Date().toISOString()
       });
 
-      const { contactEmail: _omit, ...publicRecord } = record;
-      return sendJson(res, 201, { ok: true, filedUnder: publicRecord.billNumber, argument: publicRecord });
+      return sendJson(res, 201, {
+        ok: true,
+        filedUnder: matchedBill?.billNumber || normalizedBillNum,
+        status: 'pending_verification'
+      });
     }
 
     if (pathname === '/api/arguments' && req.method === 'GET') {
       const billId = reqUrl.searchParams.get('billId') || '';
       const all = await loadSubmittedArguments();
-      const filtered = billId ? all.filter((a) => a.billId === billId) : all;
+      // Only statements a person has approved are ever public
+      const filtered = all.filter((a) => a.status === 'approved' && (!billId || a.billId === billId));
       // Strip private verification email before returning publicly
       const publicItems = filtered.map(({ contactEmail, ...pub }) => pub);
       return sendJson(res, 200, { arguments: publicItems });
@@ -904,7 +929,7 @@ const server = http.createServer(async (req, res) => {
       const emailDomain = contactEmail.split('@')[1] || 'gov';
       const matchedMember = matchOfficialMember({ email: contactEmail, name: submitterName });
       const resolvedPhoto = /^https?:\/\//i.test(photoUrl) ? photoUrl : matchedMember?.photoUrl || '';
-      const record = await saveSubmittedArgument({
+      await saveSubmittedArgument({
         id: `arg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         billId,
         billNumber,
@@ -923,20 +948,50 @@ const server = http.createServer(async (req, res) => {
         submittedAt: new Date().toISOString()
       });
 
-      const { contactEmail: _omit, ...publicRecord } = record;
       return sendJson(res, 201, {
         ok: true,
-        message: 'Comment received! Pending human verification of your official .gov email.',
-        argument: publicRecord
+        message: 'Statement received. It will appear publicly only after we confirm it came from your office.'
       });
     }
 
-    if (pathname === '/api/voting-record') {
-      const stateCode = reqUrl.searchParams.get('state') || 'US';
-      const chamber = reqUrl.searchParams.get('chamber') || 'House';
-      const name = reqUrl.searchParams.get('name') || '';
-      const record = getVotingRecord({ stateCode, chamber, name });
-      return sendJson(res, 200, record);
+    if (pathname === '/api/admin/arguments') {
+      if (ADMIN_SECRET.length < ADMIN_SECRET_MIN_LENGTH) {
+        return sendJson(res, 503, {
+          error: `Review is off. Set ADMIN_SECRET (at least ${ADMIN_SECRET_MIN_LENGTH} characters) on the server.`
+        });
+      }
+      if (!isAdminRequest(req)) {
+        return sendJson(res, 401, { error: 'Wrong review password.' });
+      }
+      if (req.method === 'GET') {
+        return sendJson(res, 200, { arguments: await loadSubmittedArguments() });
+      }
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const status = { approve: 'approved', reject: 'rejected' }[body.action];
+        if (!status) return sendJson(res, 400, { error: 'Action must be approve or reject.' });
+        const found = await updateSubmittedArguments((list) => {
+          const item = list.find((a) => a.id === body.id);
+          if (!item) return false;
+          item.status = status;
+          item.reviewedAt = new Date().toISOString();
+          return true;
+        });
+        return found
+          ? sendJson(res, 200, { ok: true, status })
+          : sendJson(res, 404, { error: 'Statement not found.' });
+      }
+      return sendJson(res, 405, { error: 'Method not allowed.' });
+    }
+
+    if (pathname === '/api/member-profile') {
+      const representative = getMemberProfile({
+        stateCode: reqUrl.searchParams.get('state') || '',
+        name: reqUrl.searchParams.get('name') || ''
+      });
+      return representative
+        ? sendJson(res, 200, { representative })
+        : sendJson(res, 404, { error: 'Member not found in the directory.' });
     }
 
     if (pathname === '/api/representatives') {
