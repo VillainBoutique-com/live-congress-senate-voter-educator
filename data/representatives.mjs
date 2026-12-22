@@ -1,6 +1,6 @@
 // Complete 50-state (+ DC) directory for U.S. Senate and U.S. House delegations,
 // backed by all 537 official current Members of Congress in data/members-directory.json
-// (real official studio portraits, respectful public-service bios, and .gov mappings).
+// (real official studio portraits, respectful public-service bios, and official contact pages).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -274,19 +274,6 @@ export const STATE_SENATORS = {
   ]
 };
 
-function makeOfficeEmail(name, chamber, stateCode, districtLabel) {
-  const slug = name
-    .toLowerCase()
-    .replace(/^(sen\.|rep\.)\s*/i, '')
-    .replace(/[^a-z0-9]+/g, '.')
-    .replace(/^\.|\.$/g, '');
-  if (chamber === 'Senate') {
-    return `${slug}@senate.gov`;
-  }
-  const distSlug = String(districtLabel || stateCode).toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  return `${distSlug}.office@mail.house.gov`;
-}
-
 function buildOfficialBio({ name, chamber, party, stateName, district }) {
   const partyWord =
     party === 'D' ? 'Democratic' : party === 'R' ? 'Republican' : party === 'I' ? 'Independent' : '';
@@ -310,23 +297,6 @@ function normalizeAlpha(str) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]/g, '');
-}
-
-function enrichMemberRecord(m) {
-  // Merge known direct Senate office phone & contact form URL when available
-  if (m.chamber === 'Senate') {
-    const knownList = STATE_SENATORS[m.state] || [];
-    const lastNorm = normalizeAlpha(m.lastName);
-    const known = knownList.find((k) => normalizeAlpha(k.name).includes(lastNorm));
-    if (known) {
-      return {
-        ...m,
-        phone: known.phone || m.phone,
-        contactUrl: known.contactUrl || m.contactUrl
-      };
-    }
-  }
-  return m;
 }
 
 export function getSenateRoster() {
@@ -370,9 +340,9 @@ export function matchOfficialMember({ email = '', name = '' }) {
     return true;
   });
 
-  // 1. Exact email match
-  let match = pool.find((m) => m.email.toLowerCase() === emailLower);
-  if (match) return enrichMemberRecord(match);
+  // 1. Address is the member's full name (e.g., jane.doe@mail.house.gov)
+  let match = localNorm && pool.find((m) => normalizeAlpha(m.fullName) === localNorm);
+  if (match) return match;
 
   // 2. Match by subdomain (e.g., press@cornyn.senate.gov -> Cornyn)
   if (domainNorm && domainNorm.length >= 3) {
@@ -380,17 +350,16 @@ export function matchOfficialMember({ email = '', name = '' }) {
       const ln = normalizeAlpha(m.lastName);
       return ln.length >= 3 && (domainNorm.includes(ln) || ln === domainNorm);
     });
-    if (match) return enrichMemberRecord(match);
+    if (match) return match;
   }
 
-  // 3. Match by email local part containing last name + first initial, or full name
+  // 3. Match by email local part containing last name
   if (localNorm && localNorm.length >= 4) {
     match = pool.find((m) => {
       const ln = normalizeAlpha(m.lastName);
-      const fn = normalizeAlpha(m.fullName);
-      return (ln.length >= 4 && localNorm.includes(ln)) || localNorm === fn;
+      return ln.length >= 4 && localNorm.includes(ln);
     });
-    if (match) return enrichMemberRecord(match);
+    if (match) return match;
   }
 
   // 4. Match by submitted display name
@@ -400,7 +369,7 @@ export function matchOfficialMember({ email = '', name = '' }) {
       const ln = normalizeAlpha(m.lastName);
       return nameNorm.includes(fn) || fn.includes(nameNorm) || (ln.length >= 5 && nameNorm.includes(ln));
     });
-    if (match) return enrichMemberRecord(match);
+    if (match) return match;
   }
 
   return null;
@@ -411,7 +380,7 @@ export function getRepresentativesByState(stateCode, chamber = 'All') {
   const stateInfo = US_STATES.find((s) => s.code === st);
   if (!stateInfo) return null;
 
-  const liveForState = LIVE_MEMBERS.filter((m) => m.state === st).map(enrichMemberRecord);
+  const liveForState = LIVE_MEMBERS.filter((m) => m.state === st);
   const liveSenators = liveForState
     .filter((m) => m.chamber === 'Senate')
     .sort((a, b) => a.lastName.localeCompare(b.lastName));
@@ -432,7 +401,6 @@ export function getRepresentativesByState(stateCode, chamber = 'All') {
         district: `${st} (Statewide)`,
         phone: s.phone,
         photoUrl: '',
-        email: makeOfficeEmail(s.name, 'Senate', st),
         contactUrl: s.contactUrl,
         bio: buildOfficialBio({
           name: s.name,
@@ -464,7 +432,6 @@ export function getRepresentativesByState(stateCode, chamber = 'All') {
           district: shortDist,
           phone: '(202) 225-3121',
           photoUrl: '',
-          email: makeOfficeEmail(repName, 'House', st, shortDist),
           contactUrl: `https://www.house.gov/representatives#state-${stateInfo.name.toLowerCase().replace(/\s+/g, '-')}`,
           bio: buildOfficialBio({
             name: repName,

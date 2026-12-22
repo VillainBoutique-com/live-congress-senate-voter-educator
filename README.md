@@ -7,7 +7,7 @@ A non-partisan civic web app, live at [knowwhatyourvotingfor.com](https://knowwh
 - **Neutral Plain-English Summaries** with key provisions and CBO fiscal impact notes.
 - **Official Source Material** linking directly to Congress.gov, Full Bill Text, and GovInfo PDFs.
 - **Related Short Courses** mapped automatically to each bill so voters can read primary-source background context.
-- **Representative Contact Flow**: Ask where the voter lives (address + ZIP, saved locally), highlight which representative(s) are voting on that bill's chamber, let the voter choose who to contact, and pre-fill the exact bill number & title in the subject line.
+- **Representative Contact Flow**: Pick a state, choose who to contact, write a message with the bill already named, then copy it into the member's official contact page.
 
 ## Quick Start
 
@@ -28,6 +28,16 @@ Then open `http://localhost:3000` in your browser.
    PORT=3000
    ```
 3. Restart the server with `npm start`. The app will automatically sync live bills from `api.congress.gov` and match your exact House Representative alongside the U.S. Census Geocoder.
+
+## Updating Member Contact Details
+
+Official websites, contact pages and phone numbers come from the public-domain [congress-legislators](https://github.com/unitedstates/congress-legislators) dataset:
+
+```bash
+node scripts/sync-contacts.mjs
+```
+
+To refresh the full member list as well (needs `CONGRESS_API_KEY`), run `node scripts/sync-members.mjs`.
 
 ## Reviewing .gov Statements
 

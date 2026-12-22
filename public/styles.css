@@ -1911,7 +1911,6 @@ a {
   gap: 12px;
 }
 
-.email-headers-preview,
 .formatted-preview-box,
 .current-law-box {
   padding: 12px 14px;
@@ -1920,12 +1919,6 @@ a {
   font-size: 0.85rem;
 }
 
-.email-header-line {
-  display: flex;
-  gap: 8px;
-}
-
-.email-header-label,
 .formatted-preview-label {
   font-weight: 700;
 }

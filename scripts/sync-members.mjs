@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { contactFields, loadOfficialContacts } from './sync-contacts.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -102,6 +103,7 @@ async function main() {
     if (batch.length < 250) break;
   }
 
+  const contacts = await loadOfficialContacts();
   const members = allRaw.map((m) => {
     const terms = Array.isArray(m.terms?.item) ? m.terms.item : [];
     const latestTerm = terms[terms.length - 1] || {};
@@ -127,11 +129,6 @@ async function main() {
       [...chambersServed].some((c) => c.includes('house')) &&
       [...chambersServed].some((c) => c.includes('senate'));
 
-    const nameSlug = makeSlug(fullName);
-    const lastSlug = makeSlug(lastName);
-    const govEmail = isSenate ? `${nameSlug}@senate.gov` : `${nameSlug}@mail.house.gov`;
-    const govDomain = isSenate ? `${lastSlug}.senate.gov` : `${lastSlug}.house.gov`;
-
     return {
       id: `member-${m.bioguideId}`,
       bioguideId: m.bioguideId,
@@ -149,13 +146,8 @@ async function main() {
       startYear,
       photoUrl: m.depiction?.imageUrl || '',
       photoAttribution: m.depiction?.attribution || 'Official Congressional Portrait',
-      phone: isSenate ? '(202) 224-3121' : '(202) 225-3121',
-      email: govEmail,
-      govDomain,
+      ...contactFields(contacts.get(m.bioguideId), chamber),
       congressProfileUrl: `https://www.congress.gov/member/${makeSlug(fullName).replaceAll('.', '-')}/${m.bioguideId}`,
-      contactUrl: isSenate
-        ? `https://www.senate.gov/senators/senators-contact.htm`
-        : `https://www.house.gov/representatives#state-${stateName.toLowerCase().replace(/\s+/g, '-')}`,
       bio: buildFlatteringBio({
         displayName,
         chamber,

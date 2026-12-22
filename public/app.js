@@ -73,17 +73,11 @@ const selectAllRepsBtn = document.getElementById('selectAllRepsBtn');
 const clearRepsBtn = document.getElementById('clearRepsBtn');
 const repsGrid = document.getElementById('repsGrid');
 const composeSection = document.getElementById('composeSection');
-const emailToPreview = document.getElementById('emailToPreview');
-const emailCcRow = document.getElementById('emailCcRow');
-const emailCcPreview = document.getElementById('emailCcPreview');
 const senderNameInput = document.getElementById('senderNameInput');
 const senderCountyInput = document.getElementById('senderCountyInput');
 const messageSubject = document.getElementById('messageSubject');
 const messageBody = document.getElementById('messageBody');
-const hpWebsiteInput = document.getElementById('hpWebsiteInput');
 const formattedBodyPreview = document.getElementById('formattedBodyPreview');
-const sendDirectEmailBtn = document.getElementById('sendDirectEmailBtn');
-const openMailtoBtn = document.getElementById('openMailtoBtn');
 const copyFullEmailBtn = document.getElementById('copyFullEmailBtn');
 const officialFormsRow = document.getElementById('officialFormsRow');
 const copyToast = document.getElementById('copyToast');
@@ -1118,7 +1112,7 @@ function renderBillDetailPage(bill) {
         <div>
           <span class="mag-kicker">CONSTITUENT VOICE</span>
           <strong style="display:block;font-family:var(--font-serif);font-size:1.25rem;margin-top:2px;">Write Your Delegation on ${escapeHtml(bill.billNumber)}</strong>
-          <span class="muted">Pick your state, select one or all representatives to CC, and send with the bill in the subject line.</span>
+          <span class="muted">Pick your state, write your message, and take it to their official contact page.</span>
         </div>
         <button type="button" class="btn btn-inverted" style="width:auto;" data-contact-bill="${escapeHtml(bill.id)}">
           WRITE YOUR DELEGATION →
@@ -1432,14 +1426,14 @@ async function fetchRepresentativesForState(stateCode) {
       repsChamberHint.textContent =
         reps.length === 0
           ? `${data.stateName} does not have voting U.S. Senators.`
-          : 'Select one Senator or click "Select All (CC)" to email both Senators at once.';
+          : 'Select one or both Senators.';
     } else if (chamber === 'House') {
       repsSectionTitle.textContent = `${data.stateName} U.S. House Representatives voting on this bill`;
       repsChamberHint.textContent =
-        'Select your district representative, or select multiple / all to CC them on the email.';
+        'Select your district representative. House offices usually only accept messages from their own district.';
     } else {
       repsSectionTitle.textContent = `${data.stateName} Congressional Delegation`;
-      repsChamberHint.textContent = 'Select one or multiple representatives (additional recipients are CC’d).';
+      repsChamberHint.textContent = 'Select one or more representatives.';
     }
 
     repFilterWrap.classList.toggle('hidden', reps.length <= 6);
@@ -1487,7 +1481,7 @@ function renderRepresentatives() {
                 </div>
               </div>
               ${rep.bio ? `<p class="rep-bio">${escapeHtml(rep.bio)}</p>` : ''}
-              <span class="rep-sub">Official .gov: ${escapeHtml(rep.email)} • ${escapeHtml(rep.phone)}</span>
+              <span class="rep-sub">${escapeHtml(rep.phone)} • <a href="${escapeHtml(rep.contactUrl)}" target="_blank" rel="noopener noreferrer">Official contact page ↗</a></span>
               <button
                 type="button"
                 class="rep-record-link"
@@ -1560,7 +1554,11 @@ async function openMemberProfileModal({ name, stateCode, chamber }) {
                 ? `<a class="source-link" href="${escapeHtml(rep.congressProfileUrl)}" target="_blank" rel="noopener noreferrer">Official Congress.gov Profile ↗</a>`
                 : ''
             }
-            ${rep.email ? `<span class="muted" style="font-size:0.78rem;">Official .gov: ${escapeHtml(rep.email)}</span>` : ''}
+            ${
+              rep.contactUrl
+                ? `<a class="source-link" href="${escapeHtml(rep.contactUrl)}" target="_blank" rel="noopener noreferrer">Official Contact Page ↗</a>`
+                : ''
+            }
           </div>
         </div>
       </div>
@@ -1618,137 +1616,28 @@ function buildFormattedMessageBody() {
   return `${introLine}\n\n"${rawMessage}"\n\n${signature}`;
 }
 
-function buildMailtoHref(selected) {
-  if (!selected.length) return '#';
-  const primary = selected[0];
-  const ccList = selected.slice(1).map((r) => r.email);
-  const subject = messageSubject.value.trim();
-  const body = buildFormattedMessageBody();
-
-  const params = [];
-  if (ccList.length) params.push(`cc=${encodeURIComponent(ccList.join(','))}`);
-  if (subject) params.push(`subject=${encodeURIComponent(subject)}`);
-  if (body) params.push(`body=${encodeURIComponent(body)}`);
-
-  return `mailto:${encodeURIComponent(primary.email)}${params.length ? '?' + params.join('&') : ''}`;
-}
-
 function updateEmailPreview() {
-  const selected = getSelectedReps();
   formattedBodyPreview.textContent = buildFormattedMessageBody();
-
-  if (!selected.length) {
-    emailToPreview.textContent = 'Select at least one representative above';
-    emailCcRow.classList.add('hidden');
-    openMailtoBtn.href = '#';
-    openMailtoBtn.classList.add('disabled');
-    if (sendDirectEmailBtn) sendDirectEmailBtn.disabled = true;
-    officialFormsRow.innerHTML = '';
-    return;
-  }
-
-  const primary = selected[0];
-  const ccReps = selected.slice(1);
-
-  emailToPreview.textContent = `${primary.name} <${primary.email}>`;
-
-  if (ccReps.length > 0) {
-    emailCcRow.classList.remove('hidden');
-    emailCcPreview.textContent = ccReps.map((r) => `${r.name} <${r.email}>`).join(', ');
-  } else {
-    emailCcRow.classList.add('hidden');
-    emailCcPreview.textContent = '';
-  }
-
-  openMailtoBtn.href = buildMailtoHref(selected);
-  openMailtoBtn.classList.remove('disabled');
-  if (sendDirectEmailBtn) sendDirectEmailBtn.disabled = false;
-
-  const uniqueForms = [];
-  const seenUrls = new Set();
-  for (const rep of selected.slice(0, 4)) {
-    if (rep.contactUrl && !seenUrls.has(rep.contactUrl)) {
-      seenUrls.add(rep.contactUrl);
-      uniqueForms.push(rep);
-    }
-  }
-
-  officialFormsRow.innerHTML =
-    '<span class="muted" style="font-size:0.78rem;font-weight:600;">Official Web Forms:</span>' +
-    uniqueForms
-      .map(
-        (r) =>
-          `<a class="source-link" href="${escapeHtml(r.contactUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.name)} Form ↗</a>`
-      )
-      .join('');
+  const selected = getSelectedReps();
+  officialFormsRow.innerHTML = selected.length
+    ? selected
+        .map(
+          (r) =>
+            `<a class="btn btn-secondary btn-sm" href="${escapeHtml(r.contactUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.name)} ↗</a>`
+        )
+        .join('')
+    : '<span class="muted">Select at least one representative above.</span>';
 }
 
 async function copyFullEmail() {
-  const selected = getSelectedReps();
-  const primary = selected[0];
-  const ccReps = selected.slice(1);
-  const lines = [
-    `To: ${primary ? `${primary.name} <${primary.email}>` : ''}`,
-    ...(ccReps.length ? [`CC: ${ccReps.map((r) => `${r.name} <${r.email}>`).join(', ')}`] : []),
-    `Subject: ${messageSubject.value.trim()}`,
-    '',
-    buildFormattedMessageBody()
-  ];
-
+  const text = `Subject: ${messageSubject.value.trim()}\n\n${buildFormattedMessageBody()}`;
   try {
-    await navigator.clipboard.writeText(lines.join('\n'));
-    copyToast.textContent = 'Copied To, CC, Subject, and Message to your clipboard!';
-    copyToast.classList.remove('hidden');
+    await navigator.clipboard.writeText(text);
+    copyToast.textContent = 'Copied! Now open a contact page below and paste your message.';
   } catch {
-    copyToast.textContent = 'Copy ready — select and copy your message from the fields above.';
-    copyToast.classList.remove('hidden');
+    copyToast.textContent = 'Could not copy automatically. Select the preview text above and copy it.';
   }
-}
-
-async function sendDirectConstituentEmail() {
-  const selected = getSelectedReps();
-  if (!selected.length) return;
-  const rawMsg = messageBody.value.trim();
-  if (!rawMsg) {
-    copyToast.textContent = 'Please write your message before sending.';
-    copyToast.classList.remove('hidden');
-    return;
-  }
-
-  const primary = selected[0];
-  const ccList = selected.slice(1).map((r) => r.email);
-  sendDirectEmailBtn.disabled = true;
-  sendDirectEmailBtn.textContent = 'Sending…';
-  copyToast.classList.add('hidden');
-
-  try {
-    const res = await fetch('/api/send-constituent-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        billId: state.activeBill?.id || '',
-        to: [primary.email],
-        cc: ccList,
-        subject: messageSubject.value.trim(),
-        text: buildFormattedMessageBody(),
-        website_url: hpWebsiteInput?.value || ''
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      copyToast.textContent = data.error || 'Could not send directly — try Open in Email App or Copy.';
-      copyToast.classList.remove('hidden');
-    } else {
-      copyToast.textContent = `✓ ${data.message || 'Email sent!'}`;
-      copyToast.classList.remove('hidden');
-    }
-  } catch (err) {
-    copyToast.textContent = `Send error: ${err.message}`;
-    copyToast.classList.remove('hidden');
-  } finally {
-    sendDirectEmailBtn.disabled = false;
-    sendDirectEmailBtn.textContent = '✉ Send Email Directly (To / CC Pre-filled)';
-  }
+  copyToast.classList.remove('hidden');
 }
 
 // Navigation & Event Listeners
@@ -1858,7 +1747,6 @@ senderCountyInput.addEventListener('input', () => {
 
 messageSubject.addEventListener('input', updateEmailPreview);
 messageBody.addEventListener('input', updateEmailPreview);
-sendDirectEmailBtn?.addEventListener('click', sendDirectConstituentEmail);
 copyFullEmailBtn.addEventListener('click', copyFullEmail);
 
 document.querySelectorAll('[data-close-modal]').forEach((btn) => {
